@@ -1,0 +1,48 @@
+/* flowchart.dev — UI icons (24×24, stroke based) */
+(function () {
+  'use strict';
+  const P = {
+    undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+    redo: 'm15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
+    trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
+    front: 'M8 8h12v12H8zM4 16V4h12',
+    back: 'M4 4h12v12H4zM20 8v12H8',
+    straight: 'M5 19 19 5',
+    orthogonal: 'M5 19v-7h14V5',
+    curved: 'M5 19C5 8 19 16 19 5',
+    zoomIn: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M11 8v6M8 11h6',
+    zoomOut: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M8 11h6',
+    fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+    shapes: 'M4 4h7v7H4zM17.5 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM7.5 13 11 20H4zM14 14h6v6h-6z',
+    panel: 'M3 4h18v16H3zM15 4v16',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+    chevron: 'm9 6 6 6-6 6',
+    download: 'M12 4v11m-5-5 5 5 5-5M5 20h14',
+    copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+    check: 'm5 12 5 5 9-10',
+    close: 'M6 6l12 12M18 6 6 18',
+    menu: 'M4 7h16M4 12h16M4 17h16',
+    grid: 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16',
+    alignLeft: 'M4 4v16M8 7h10v4H8zM8 13h6v4H8z',
+    alignCenter: 'M12 4v16M6 7h12v4H6zM9 13h6v4H9z',
+    alignRight: 'M20 4v16M6 7h10v4H6zM10 13h6v4h-6z',
+    alignTop: 'M4 4h16M7 8h4v10H7zM13 8h4v6h-4z',
+    alignMiddle: 'M4 12h16M7 6h4v12H7zM13 9h4v6h-4z',
+    alignBottom: 'M4 20h16M7 6h4v10H7zM13 10h4v6h-4z',
+    distH: 'M4 4v16M20 4v16M10 8h4v8h-4z',
+    distV: 'M4 4h16M4 20h16M8 10h8v4H8z',
+    textLeft: 'M4 6h16M4 10h10M4 14h16M4 18h10',
+    textCenter: 'M4 6h16M7 10h10M4 14h16M7 18h10',
+    textRight: 'M4 6h16M10 10h10M4 14h16M10 18h10',
+    vTop: 'M5 4h14M12 8v12M8 12l4-4 4 4',
+    vMiddle: 'M5 12h14M12 3v5M12 16v5M9 6l3 2 3-2M9 18l3-2 3 2',
+    vBottom: 'M5 20h14M12 16V4M8 12l4 4 4-4',
+    duplicate: 'M8 8h12v12H8zM4 16V4h12M14 11v6M11 14h6',
+    image: 'M4 5h16v14H4zM4 15l4-4 5 5 3-3 4 4M15 9.5a1 1 0 1 0 0-.01',
+    code: 'm8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+    file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01',
+  };
+  window.FD.icon = (name, size = 18) =>
+    `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name] || ''}"/></svg>`;
+})();
