@@ -22,7 +22,7 @@
     listeners: new Set(),
   });
 
-  let svg, content, overlay, viewport, wrap, editorWrap, editorEl;
+  let svg, content, overlay, underlay, viewport, wrap, editorWrap, editorEl;
   let raf = 0, contentDirty = true;
 
   /* ================= setup ================= */
@@ -31,6 +31,7 @@
     viewport = FD.$('#viewport');
     content = FD.$('#content');
     overlay = FD.$('#overlay');
+    underlay = FD.$('#underlay');
     wrap = FD.$('#canvasWrap');
     editorWrap = FD.$('#textEditorWrap');
     editorEl = FD.$('#textEditor');
@@ -93,7 +94,9 @@
       content.innerHTML = FD.renderDiagram(store.doc, { hideTextOf: ed.editing && ed.editing.id, labelBg: s.background || '#ffffff' });
       contentDirty = false;
     }
-    overlay.innerHTML = renderOverlay();
+    const ov = renderOverlay();
+    overlay.innerHTML = ov.over;
+    underlay.innerHTML = ov.under;
     if (ed.editing) positionEditor();
     wrap.classList.toggle('is-empty', !store.doc.nodes.length && !store.doc.edges.length);
     ed.emitUI('frame');
@@ -531,7 +534,7 @@
   function renderOverlay() {
     const k = 1 / ed.view.zoom;
     const d = ed.drag;
-    let out = '';
+    let out = '', under = '';
     const nodeMap = store.nodeMap();
     const selNodes = ed.selectedNodes();
     const selEdges = ed.selectedEdges();
@@ -551,7 +554,7 @@
       const g = FD.edgeGeometry(e, nodeMap);
       if (!g) continue;
       const pts = g.points;
-      out += `<path d="M${pts.map((p) => `${n(p.x)},${n(p.y)}`).join('L')}" fill="none" stroke="${ACCENT}" stroke-opacity="0.35" stroke-width="${n(e.style.strokeWidth + 5 * k)}" stroke-linejoin="round" pointer-events="none"/>`;
+      under += `<path d="M${pts.map((p) => `${n(p.x)},${n(p.y)}`).join('L')}" fill="none" stroke="${ACCENT}" stroke-opacity="0.35" stroke-width="${n(e.style.strokeWidth + 5 * k)}" stroke-linejoin="round" pointer-events="none"/>`;
       if (selEdges.length === 1 && !dragging) {
         for (const [end, pt] of [['source', pts[0]], ['target', pts[pts.length - 1]]]) {
           const connected = !!e[end].node;
@@ -619,7 +622,7 @@
         out += `<line ${line} stroke="${GUIDE}" stroke-width="${n(k)}" pointer-events="none"/>`;
       }
     }
-    return out;
+    return { over: out, under };
   }
 
   function renderPorts(node, k, passive) {
