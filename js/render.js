@@ -37,10 +37,41 @@
   FD.shapeDef = (type) => FD.SHAPES[type] || FD.SHAPES.rect;
 
   /** The box in node-local coordinates that the label is laid out in. */
+  /* ---------- rotation ---------- */
+  FD.rotation = (node) => ((((node && node.rotation) || 0) % 360) + 360) % 360;
+  const rotVec = (v, deg) => {
+    if (!deg) return { x: v.x, y: v.y };
+    const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+    return { x: v.x * c - v.y * s, y: v.x * s + v.y * c };
+  };
+  FD.rotVec = rotVec;
+  /** World point -> node-local point (origin at the node's unrotated top-left). */
+  FD.toLocal = (node, p) => {
+    const cx = node.x + node.w / 2, cy = node.y + node.h / 2;
+    const d = rotVec({ x: p.x - cx, y: p.y - cy }, -FD.rotation(node));
+    return { x: d.x + node.w / 2, y: d.y + node.h / 2 };
+  };
+  /** Node-local point -> world point. */
+  FD.toWorldPt = (node, lp) => {
+    const d = rotVec({ x: lp.x - node.w / 2, y: lp.y - node.h / 2 }, FD.rotation(node));
+    return { x: node.x + node.w / 2 + d.x, y: node.y + node.h / 2 + d.y };
+  };
+  /** Axis-aligned box around the (possibly rotated) shape outline. */
+  FD.nodeAABB = (node) => {
+    if (!FD.rotation(node)) return { x: node.x, y: node.y, w: node.w, h: node.h };
+    const pts = [[0, 0], [node.w, 0], [node.w, node.h], [0, node.h]].map(([x, y]) => FD.toWorldPt(node, { x, y }));
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  };
+  /** Icon labels stay upright below the rotated icon; this is how far down to push them. */
+  const labelDrop = (node) => (FD.rotation(node) ? (FD.nodeAABB(node).h - node.h) / 2 : 0);
+
+  /** The box in node-local coordinates that the label is laid out in. */
   FD.textBox = (node) => {
     const def = FD.shapeDef(node.type);
     const { w, h } = node;
-    if (def.pos === 'below') return { x: -50, y: h + 4, w: w + 100, h: 0, valign: 'top' };
+    if (def.pos === 'below') return { x: -50, y: h + 4 + labelDrop(node), w: w + 100, h: 0, valign: 'top' };
     if (def.textBox) return def.textBox(w, h);
     return { x: 6, y: 4, w: w - 12, h: h - 8 };
   };
@@ -83,9 +114,17 @@
     const st = node.style;
     const parts = def.parts(node.w, node.h);
     const sa = strokeAttrs(st);
+    const rot = FD.rotation(node);
+    const rotAttr = rot ? ` transform="rotate(${n(rot)} ${n(node.w / 2)} ${n(node.h / 2)})"` : '';
     let out = `<g data-node="${node.id}" transform="translate(${n(node.x)},${n(node.y)})"${st.opacity < 1 ? ` opacity="${st.opacity}"` : ''}>`;
+    out += `<g${rotAttr}>`;
     if (!opts.export) out += `<rect x="0" y="0" width="${n(node.w)}" height="${n(node.h)}" fill="transparent"/>`;
     out += st.shadow ? '<g filter="url(#fd-shadow)">' : '<g>';
+    if (def.id === 'image' && st.src) {
+      // src is validated as a base64 raster data URI by the sanitizer
+      out += `<image href="${st.src}" x="0" y="0" width="${n(node.w)}" height="${n(node.h)}" preserveAspectRatio="none"/>`;
+      if (st.stroke !== 'none') out += `<rect x="0" y="0" width="${n(node.w)}" height="${n(node.h)}" fill="none" ${sa}/>`;
+    }
     for (const p of parts) {
       let fill;
       if (p.fill === 'none') fill = 'fill="none"';
@@ -95,22 +134,27 @@
       out += `<path d="${p.d}" ${fill} ${p.fill === 'stroke' ? 'stroke="none"' : sa}/>`;
     }
     out += '</g>';
-    if (opts.hideTextOf !== node.id) out += renderText(node.text, FD.textBox(node), st, def.rotateText);
+    const text = opts.hideTextOf !== node.id ? renderText(node.text, FD.textBox(node), st, def.rotateText) : '';
+    // labels under icons stay upright; all other text turns with its shape
+    if (def.pos === 'below') out += '</g>' + text;
+    else out += text + '</g>';
     return out + '</g>';
   };
 
   /** Bounds of a node including a label drawn below it. */
   FD.nodeBounds = (node) => {
     const def = FD.shapeDef(node.type);
-    const b = { x: node.x, y: node.y, w: node.w, h: node.h };
+    const b = FD.nodeAABB(node);
     if (def.pos === 'below' && node.text) {
       const box = FD.textBox(node);
       const L = layoutText(node.text, box, node.style, false);
       let maxW = 0;
       for (const l of L.lines) maxW = Math.max(maxW, FD.measure(l, node.style.fontSize, node.style.bold, node.style.italic));
-      const left = Math.min(node.x, node.x + node.w / 2 - maxW / 2);
-      const right = Math.max(node.x + node.w, node.x + node.w / 2 + maxW / 2);
-      return { x: left, y: node.y, w: right - left, h: node.h + 4 + L.total };
+      const cx = node.x + node.w / 2;
+      const left = Math.min(b.x, cx - maxW / 2);
+      const right = Math.max(b.x + b.w, cx + maxW / 2);
+      const bottom = node.y + box.y + L.total;
+      return { x: left, y: b.y, w: right - left, h: Math.max(b.y + b.h, bottom) - b.y };
     }
     return b;
   };
@@ -126,14 +170,18 @@
 
   FD.portPoint = (node, port) => {
     const p = PORTS[port];
-    return { x: node.x + node.w * p.fx, y: node.y + node.h * p.fy, dir: { x: p.dx, y: p.dy } };
+    const w = FD.toWorldPt(node, { x: node.w * p.fx, y: node.h * p.fy });
+    // routing works on axis directions: use the closest axis to the rotated normal
+    const d = rotVec({ x: p.dx, y: p.dy }, FD.rotation(node));
+    const dir = Math.abs(d.x) >= Math.abs(d.y) ? { x: Math.sign(d.x), y: 0 } : { x: 0, y: Math.sign(d.y) };
+    return { x: w.x, y: w.y, dir };
   };
 
   const center = (node) => ({ x: node.x + node.w / 2, y: node.y + node.h / 2 });
 
   FD.sideToward = (node, t) => {
-    const c = center(node);
-    const dx = t.x - c.x, dy = t.y - c.y;
+    const lt = FD.toLocal(node, t);
+    const dx = lt.x - node.w / 2, dy = lt.y - node.h / 2;
     if (Math.abs(dx) * node.h > Math.abs(dy) * node.w) return dx > 0 ? 'e' : 'w';
     return dy > 0 ? 's' : 'n';
   };
@@ -143,15 +191,15 @@
 
   /** Where the line from the node centre toward t crosses the outline. */
   function perimeterPoint(node, t) {
-    const c = center(node);
-    let dx = t.x - c.x, dy = t.y - c.y;
-    if (!dx && !dy) return c;
+    const lt = FD.toLocal(node, t);
+    let dx = lt.x - node.w / 2, dy = lt.y - node.h / 2;
+    if (!dx && !dy) return center(node);
     const a = node.w / 2, b = node.h / 2;
     let k;
     if (ROUNDISH.has(node.type)) k = 1 / Math.sqrt((dx * dx) / (a * a) + (dy * dy) / (b * b));
     else if (DIAMONDS.has(node.type)) k = 1 / (Math.abs(dx) / a + Math.abs(dy) / b);
     else k = Math.min(dx ? a / Math.abs(dx) : Infinity, dy ? b / Math.abs(dy) : Infinity);
-    return { x: c.x + dx * k, y: c.y + dy * k };
+    return FD.toWorldPt(node, { x: a + dx * k, y: b + dy * k });
   }
 
   const dominantDir = (from, to) => {
@@ -239,7 +287,7 @@
 
     // Straighten facing ends: a floating end on a rectangular side slides along
     // that side to line up with the other end instead of producing a small jog.
-    if (route !== 'straight' && sNode && tNode && !selfLoop && A.dir && B.dir && A.dir.x === -B.dir.x && A.dir.y === -B.dir.y) {
+    if (route !== 'straight' && sNode && tNode && !selfLoop && !FD.rotation(sNode) && !FD.rotation(tNode) && A.dir && B.dir && A.dir.x === -B.dir.x && A.dir.y === -B.dir.y) {
       const axis = A.dir.x ? 'y' : 'x', size = axis === 'y' ? 'h' : 'w';
       const slides = (node, end) => !end.port && !ROUNDISH.has(node.type) && !DIAMONDS.has(node.type);
       const range = (node) => [node[axis] + Math.min(12, node[size] / 4), node[axis] + node[size] - Math.min(12, node[size] / 4)];
