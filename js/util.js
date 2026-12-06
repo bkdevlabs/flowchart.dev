@@ -156,6 +156,20 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
   };
 
-  FD.isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  /* ---------- bytes <-> base64 / data URLs ---------- */
+  FD.bytesToBase64 = (bytes) => {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  FD.base64ToBytes = (b64) => {
+    const s = atob(b64);
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  };
+  FD.dataUrlToBytes = (url) => FD.base64ToBytes(url.slice(url.indexOf(',') + 1));
+
+  FD.isMac =/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   FD.modKey = FD.isMac ? '⌘' : 'Ctrl+';
 })();
