@@ -36,7 +36,7 @@
     if ((b[0] === 0x50 && b[1] === 0x4b) || (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) || (b[0] === 0x4d && b[1] === 0x5a)) return 'binary';
     return null;
   };
-  const MIME = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+  const MIME = FD.dict({ png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' });
 
   /** Read width/height from image headers and refuse absurd sizes before the browser decodes them. */
   function imageSize(b, kind) {
@@ -104,6 +104,26 @@
     return im.parseText(text, name);
   }
 
+  /**
+   * Does the text start with an <svg> element (after an optional XML declaration, comments and
+   * DOCTYPE)? A plain scanner rather than a regex: nested optional groups with lazy matches
+   * backtrack exponentially on crafted input.
+   */
+  function startsWithSVG(text) {
+    let i = 0;
+    const n = text.length;
+    const skipWs = () => { while (i < n && /\s/.test(text[i])) i++; };
+    const at = (s) => text.substr(i, s.length).toLowerCase() === s;
+    skipWs();
+    if (at('<?xml')) { const e = text.indexOf('>', i); if (e < 0) return false; i = e + 1; skipWs(); }
+    for (let guard = 0; guard < 10000; guard++) {
+      if (at('<!--')) { const e = text.indexOf('-->', i + 4); if (e < 0) return false; i = e + 3; skipWs(); continue; }
+      if (at('<!doctype')) { const e = text.indexOf('>', i); if (e < 0) return false; i = e + 1; skipWs(); continue; }
+      break;
+    }
+    return at('<svg') && (i + 4 >= n || /[\s>]/.test(text[i + 4]));
+  }
+
   /** Parse pasted or decoded text: JSON, SVG, or embed code containing a data URI. */
   im.parseText = (raw, name) => {
     if (raw.length > MAX_FILE * 1.4) throw new ImportError('The text is too large to import.');
@@ -112,7 +132,7 @@
 
     if (/^[[{]/.test(text)) return fromJSONText(text, name && /\.json$/i.test(name) ? 'JSON file' : 'JSON');
 
-    if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(text)) return fromSVGText(text);
+    if (startsWithSVG(text)) return fromSVGText(text);
     if (FD.drawio.looksLike(text)) {
       return FD.drawio.parse(text).then((r) => ({ kind: 'diagram', doc: r.doc, warnings: r.warnings, source: 'draw.io file' }));
     }
@@ -143,6 +163,8 @@
   im.fromMermaid = (text) => {
     const g = FD.mermaid.parse(text);
     const { doc, warnings } = FD.mermaid.toDoc(g, { title: 'Mermaid diagram' });
+    // keep the code itself, so comments, ids and style lines survive later edits
+    if (text.length <= FD.LIMITS.mermaid) doc.mermaid = g.fence.text.trim() + '\n';
     return { kind: 'diagram', doc, warnings, source: 'Mermaid flowchart' };
   };
 
@@ -189,7 +211,7 @@
   /** Map free-form shape names to library shapes. */
   function mapType(t, label) {
     const s = typeof t === 'string' ? t.trim() : '';
-    if (s && FD.SHAPES[s] && !FD.SHAPES[s].hidden) return s;
+    if (s && Object.hasOwn(FD.SHAPES, s) && !FD.SHAPES[s].hidden) return s;
     const k = s.toLowerCase().replace(/[\s_-]+/g, '');
     const table = {
       start: 'terminator', end: 'terminator', stop: 'terminator', begin: 'terminator', terminal: 'terminator', terminator: 'terminator', startend: 'terminator',
@@ -201,7 +223,7 @@
       circle: 'circle', ellipse: 'ellipse', oval: 'ellipse', note: 'note', comment: 'note', user: 'user', actor: 'actor', person: 'user',
       server: 'server', cloud: 'cloudIcon', delay: 'delay', wait: 'delay', manual: 'manualOp', display: 'display', hexagon: 'preparation',
     };
-    if (table[k]) return table[k];
+    if (Object.hasOwn(table, k)) return table[k];
     const l = String(label || '').trim();
     if (/^(start|begin|end|stop|finish|done)$/i.test(l)) return 'terminator';
     if (/\?$/.test(l)) return 'decision';
@@ -401,7 +423,13 @@
     const resultEl = root.querySelector('.import-result');
     let current = null;
 
-    const show = (res) => { current = res; renderResult(resultEl, res); };
+    const show = (res) => {
+      if (res.kind === 'diagram') {
+        try { FD.checkRenderable(res.doc); } catch (e) { fail(new ImportError('This diagram can\'t be drawn, so it wasn\'t opened.')); return; }
+      }
+      current = res;
+      try { renderResult(resultEl, res); } catch (e) { fail(e); }
+    };
     const fail = (err) => {
       current = null;
       if (!(err instanceof ImportError)) err = new ImportError('Something went wrong while reading this file.', 'It may be damaged or in an unsupported format.');

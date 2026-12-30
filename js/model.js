@@ -72,10 +72,18 @@
   };
 
   /* ---------- history ---------- */
-  const snapshot = () => JSON.stringify({ nodes: store.doc.nodes, edges: store.doc.edges });
+  // The Mermaid source is part of a step: undo puts back the code that matched the shapes.
+  const snapshot = () => JSON.stringify({ nodes: store.doc.nodes, edges: store.doc.edges, mermaid: store.doc.mermaid || '' });
 
   /** Record the current state as an undo step (no-op if nothing changed). */
   store.commit = () => {
+    const L = FD.LIMITS;
+    if (store.doc.nodes.length > L.nodes || store.doc.edges.length > L.edges) {
+      // Refuse the change rather than save something that can't be opened again.
+      if (store.lastSnapshot !== null) restore(store.lastSnapshot, false);
+      FD.toast && FD.toast(`Diagrams can have at most ${L.nodes.toLocaleString()} shapes and ${L.edges.toLocaleString()} connectors — that change was undone.`, { error: true, ms: 6000 });
+      return false;
+    }
     const snap = snapshot();
     if (snap === store.lastSnapshot) return;
     if (store.lastSnapshot !== null) {
@@ -88,12 +96,13 @@
     store.emit('commit');
   };
 
-  const restore = (snap) => {
+  const restore = (snap, persist = true) => {
     const data = JSON.parse(snap);
     store.doc.nodes = data.nodes;
     store.doc.edges = data.edges;
+    if (data.mermaid) store.doc.mermaid = data.mermaid; else delete store.doc.mermaid;
     store.lastSnapshot = snap;
-    store.save();
+    if (persist) store.save();
     store.emit('history');
   };
 
@@ -110,15 +119,34 @@
     restore(store.redoStack.pop());
   };
   store.dirty = () => !!store.doc && snapshot() !== store.lastSnapshot;
+
+  /**
+   * Bookkeeping that belongs to the current step rather than being a step of its own
+   * (e.g. remembering the Mermaid ids the code drawer gave new shapes). Saved, not undoable.
+   */
+  store.amend = (fn) => {
+    const wasClean = snapshot() === store.lastSnapshot;
+    fn(store.doc);
+    if (wasClean) store.lastSnapshot = snapshot();
+    store.save();
+  };
   store.canUndo = () => store.undoStack.length > 0;
   store.canRedo = () => store.redoStack.length > 0;
 
   /* ---------- persistence ----------
    * Autosave goes to IndexedDB (hundreds of MB available, so pictures don't break it).
-   * localStorage (~5 MB) is only a fallback when IndexedDB is unavailable, and the old
-   * localStorage copy is migrated into IndexedDB on first load.
+   * Every saved copy is a record { json, savedAt, tab }:
+   *  - localStorage holds a copy only when IndexedDB fails, or as an emergency copy written
+   *    synchronously when the page is closed with a save still pending. On load the newest
+   *    record wins, whichever store it is in.
+   *  - Tabs tell each other about saves (BroadcastChannel). A tab that isn't being used
+   *    picks up the other tab's version, and a focused tab checks for one before it saves,
+   *    so two tabs never silently overwrite each other.
+   *  - A saved copy that can't be opened is kept under a backup key, never overwritten.
    */
-  const IDB_NAME = 'flowchartdev', IDB_STORE = 'docs', IDB_KEY = 'current';
+  const IDB_NAME = 'flowchartdev', IDB_STORE = 'docs', IDB_KEY = 'current', BACKUP_KEY = 'backup';
+  const LS_KEY = 'flowchartdev.autosave';
+  const TAB = FD.uid();
   let dbPromise = null;
   const openDB = () => {
     if (dbPromise) return dbPromise;
@@ -131,7 +159,7 @@
       req.onerror = () => reject(req.error || new Error('IndexedDB error'));
       req.onblocked = () => reject(new Error('IndexedDB blocked'));
     });
-    dbPromise.catch(() => {});
+    dbPromise.catch(() => { dbPromise = null; });
     return dbPromise;
   };
   const idb = (mode, fn) => openDB().then((db) => new Promise((resolve, reject) => {
@@ -143,43 +171,144 @@
   FD.storage = {
     get: (key) => idb('readonly', (os) => os.get(key)),
     set: (key, value) => idb('readwrite', (os) => os.put(value, key)),
+    del: (key) => idb('readwrite', (os) => os.delete(key)),
+  };
+
+  /** Normalise a stored value (current record, or a bare JSON string from older versions). */
+  const asRecord = (v, from) => {
+    if (typeof v === 'string') return v ? { json: v, savedAt: 0, tab: null, from } : null;
+    if (v && typeof v === 'object' && typeof v.json === 'string') {
+      return { json: v.json, savedAt: Number.isFinite(+v.savedAt) ? +v.savedAt : 0, tab: typeof v.tab === 'string' ? v.tab : null, from };
+    }
+    return null;
+  };
+  const readIDB = async () => { try { return asRecord(await FD.storage.get(IDB_KEY), 'idb'); } catch (e) { return null; } };
+  const readLS = () => {
+    try {
+      const s = localStorage.getItem(LS_KEY);
+      if (s) return asRecord(FD.parseJSON(s), 'ls');
+      return asRecord(localStorage.getItem(STORAGE_KEY), 'legacy');
+    } catch (e) { return null; }
+  };
+  const clearLS = (upTo) => {
+    try {
+      const r = readLS();
+      if (r && r.from === 'ls' && r.savedAt <= upTo) localStorage.removeItem(LS_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) { /* ignore */ }
+  };
+  /** The newest saved copy in either store. */
+  store.latestSaved = async () => {
+    const a = await readIDB(), b = readLS();
+    if (!a || !b) return a || b;
+    return b.savedAt > a.savedAt ? b : a;
   };
 
   store.saveState = 'saved';
   const saveListeners = new Set();
   store.onSave = (fn) => saveListeners.add(fn);
   const setSaveState = (state, detail) => { store.saveState = state; saveListeners.forEach((fn) => fn(state, detail)); };
+  const remoteListeners = new Set();
+  /** Called when another tab's newer version replaced this tab's diagram. */
+  store.onRemote = (fn) => remoteListeners.add(fn);
 
-  let saveSeq = 0;
-  const writeNow = async () => {
-    const seq = ++saveSeq;
-    const json = JSON.stringify(store.doc);
+  let base = 0;        // savedAt of the saved version this tab's diagram is built on
+  let changeSeq = 0;   // bumps on every change
+  let savedSeq = 0;    // changeSeq covered by the last successful write
+  let writing = null;  // the write in flight (writes never overlap)
+  const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('flowchartdev') : null;
+  const pending = () => changeSeq !== savedSeq;
+  const record = () => ({ json: JSON.stringify(store.doc), savedAt: Math.max(Date.now(), base + 1), tab: TAB });
+
+  async function writeOnce() {
+    const seq = changeSeq;
+    const cur = await readIDB();
+    if (cur && cur.tab && cur.tab !== TAB && cur.savedAt > base) {
+      // Another tab saved since this tab last synced: keep that copy rather than lose it.
+      try { await FD.storage.set(BACKUP_KEY, { json: cur.json, savedAt: cur.savedAt, tab: cur.tab }); } catch (e) { /* ignore */ }
+      remoteListeners.forEach((fn) => fn('conflict'));
+    }
+    const rec = record();
     try {
-      await FD.storage.set(IDB_KEY, json);
-      if (seq === saveSeq) setSaveState('saved');
+      await FD.storage.set(IDB_KEY, rec);
+      clearLS(rec.savedAt);
     } catch (e) {
       try {
-        localStorage.setItem(STORAGE_KEY, json);
-        if (seq === saveSeq) setSaveState('saved');
+        localStorage.setItem(LS_KEY, JSON.stringify(rec));
       } catch (e2) {
         const quota = /quota/i.test(String((e && e.name) || '') + String((e2 && e2.name) || ''));
-        if (seq === saveSeq) setSaveState('error', quota ? 'Browser storage is full — save a .json file to keep your work.' : 'Auto-save is unavailable in this browser — save a .json file to keep your work.');
+        setSaveState('error', quota ? 'Browser storage is full — save a .json file to keep your work.' : 'Auto-save is unavailable in this browser — save a .json file to keep your work.');
+        return;
       }
     }
+    base = rec.savedAt;
+    savedSeq = seq;
+    if (channel) channel.postMessage({ type: 'saved', tab: TAB, savedAt: rec.savedAt });
+    if (!pending()) setSaveState('saved');
+  }
+  const writeNow = () => {
+    if (!writing) {
+      writing = (async () => {
+        try { do { await writeOnce(); } while (pending() && store.saveState !== 'error'); } finally { writing = null; }
+      })();
+    }
+    return writing;
   };
-  const saveSoon = FD.debounce(writeNow, 300);
-  store.save = () => { setSaveState('saving'); saveSoon(); };
+  const saveSoon = FD.debounce(writeNow, 250);
+  store.save = () => { changeSeq++; setSaveState('saving'); saveSoon(); };
   store.flush = () => writeNow();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && store.saveState === 'saving') writeNow(); });
+
+  /** Synchronous last-chance copy when the page goes away with changes not yet written. */
+  const emergencySave = () => {
+    if (!pending()) return;
+    try { localStorage.setItem(LS_KEY, JSON.stringify(record())); } catch (e) { /* too big for localStorage */ }
+    writeNow();
+  };
+  window.addEventListener('pagehide', emergencySave);
+  window.addEventListener('beforeunload', emergencySave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') emergencySave(); });
+  window.addEventListener('blur', () => { if (pending()) writeNow(); });
+
+  /* ---------- other tabs ---------- */
+  /** Take over another tab's newer saved version (undoable). */
+  async function syncFromOtherTabs() {
+    if (pending() || store.dirty()) return false;
+    const rec = await store.latestSaved();
+    if (!rec || rec.savedAt <= base || rec.tab === TAB) return false;
+    if (pending() || store.dirty()) return false;
+    let doc;
+    try { doc = FD.sanitizeDoc(FD.parseJSON(rec.json), { strict: false, trusted: true }).doc; } catch (e) { return false; }
+    if (store.lastSnapshot !== null) {
+      store.undoStack.push(store.lastSnapshot);
+      if (store.undoStack.length > MAX_HISTORY) store.undoStack.shift();
+    }
+    store.redoStack = [];
+    store.doc = doc;
+    store.lastSnapshot = snapshot();
+    base = rec.savedAt;
+    store.emit('load');
+    remoteListeners.forEach((fn) => fn('synced'));
+    return true;
+  }
+  store.syncFromOtherTabs = syncFromOtherTabs;
+  if (channel) {
+    channel.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m || m.type !== 'saved' || m.tab === TAB || !(m.savedAt > base)) return;
+      // Mirror right away unless this tab is the one being edited; then it syncs on next focus.
+      if (!document.hasFocus() || !pending()) syncFromOtherTabs();
+    };
+  }
+  window.addEventListener('focus', () => syncFromOtherTabs());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncFromOtherTabs(); });
 
   // every document that enters the editor goes through the strict sanitizer
-  const normalize = (raw) => {
-    try { return FD.sanitizeDoc(raw, { strict: false }).doc; } catch (e) { return blankDoc(); }
-  };
+  const normalize = (raw, trusted) => FD.sanitizeDoc(raw, { strict: false, trusted }).doc;
 
-  /** Replace the whole document (open file / new / restore). */
-  store.load = (raw, { keepHistory = false, persist = true } = {}) => {
-    store.doc = normalize(raw);
+  /** Replace the whole document (open file / new / restore). Throws ImportError for non-diagrams. */
+  store.load = (raw, { keepHistory = false, persist = true, trusted = false } = {}) => {
+    const doc = normalize(raw, trusted);
+    store.doc = doc;
     if (!keepHistory) { store.undoStack = []; store.redoStack = []; }
     store.lastSnapshot = snapshot();
     if (persist) store.save();
@@ -191,30 +320,50 @@
 
   /** Replace the diagram with an already-sanitized document as one undo step. */
   store.replaceDoc = (doc) => {
+    const prev = { title: store.doc.title, settings: store.doc.settings, nodes: store.doc.nodes, edges: store.doc.edges, mermaid: store.doc.mermaid };
     store.doc.title = doc.title;
     store.doc.settings = doc.settings;
     store.doc.nodes = doc.nodes;
     store.doc.edges = doc.edges;
-    store.commit();
+    if (doc.mermaid) store.doc.mermaid = doc.mermaid; else delete store.doc.mermaid;
+    if (store.commit() === false) { Object.assign(store.doc, prev); if (!prev.mermaid) delete store.doc.mermaid; return false; }
     store.emit('load');
+    return true;
   };
 
   store.exportJSON = () => JSON.stringify(store.doc, null, 2);
 
-  /** Load the autosaved diagram. Resolves true when one was found. */
+  /**
+   * Load the autosaved diagram. Resolves 'restored', 'empty', or 'failed' (the saved copy
+   * couldn't be opened: it is kept as a backup, and nothing is written until the next change).
+   */
   store.restore = async () => {
-    let saved = null;
-    try { saved = await FD.storage.get(IDB_KEY); } catch (e) { /* no IndexedDB: try localStorage */ }
-    let legacy = null;
-    try { legacy = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
-    const text = saved || legacy;
-    if (!text) return false;
-    try { store.load(FD.parseJSON(text)); } catch (e) { return false; } // corrupt storage
-    // migrate the old localStorage copy into IndexedDB to free the small quota
-    if (!saved && legacy) {
-      try { await FD.storage.set(IDB_KEY, legacy); localStorage.removeItem(STORAGE_KEY); } catch (e) { /* keep using localStorage */ }
+    const rec = await store.latestSaved();
+    if (!rec) return 'empty';
+    try {
+      const raw = FD.parseJSON(rec.json);
+      FD.checkRenderable(FD.sanitizeDoc(raw, { strict: false, trusted: true }).doc);
+      store.load(raw, { persist: false, trusted: true });
+    } catch (e) {
+      try { await FD.storage.set(BACKUP_KEY, { json: rec.json, savedAt: rec.savedAt, tab: rec.tab }); } catch (e2) {
+        try { localStorage.setItem(LS_KEY + '.backup', rec.json); } catch (e3) { /* ignore */ }
+      }
+      store.newDoc({ persist: false });
+      base = rec.savedAt;
+      return 'failed';
     }
-    return true;
+    base = rec.savedAt;
+    // move a localStorage copy (fallback, emergency or legacy) into IndexedDB
+    if (rec.from !== 'idb') {
+      try { await FD.storage.set(IDB_KEY, { json: rec.json, savedAt: rec.savedAt || Date.now(), tab: TAB }); clearLS(rec.savedAt); } catch (e) { /* keep using localStorage */ }
+    }
+    return 'restored';
+  };
+
+  /** The copy kept by restore() or a two-tab conflict, as JSON text (or null). */
+  store.backup = async () => {
+    try { const r = asRecord(await FD.storage.get(BACKUP_KEY), 'idb'); if (r) return r.json; } catch (e) { /* ignore */ }
+    try { return localStorage.getItem(LS_KEY + '.backup'); } catch (e) { return null; }
   };
 
 })();

@@ -24,7 +24,7 @@
   const TEXTS = ['#1e293b', '#64748b', '#4f46e5', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#9333ea', '#ffffff'];
   const BACKGROUNDS = ['#ffffff', '#f8fafc', '#fffbeb', '#f0f9ff', '#0f172a'];
   const ROUTES = [['straight', 'Straight', 'straight'], ['orthogonal', 'Elbow', 'orthogonal'], ['curved', 'Curved', 'curved']];
-  const DASH_CYCLE = { solid: 'dashed', dashed: 'dotted', dotted: 'solid' };
+  const DASH_CYCLE = FD.dict({ solid: 'dashed', dashed: 'dotted', dotted: 'solid' });
 
   let root, ctx, lastKey = null, openPop = null;
 

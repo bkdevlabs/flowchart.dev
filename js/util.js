@@ -5,6 +5,10 @@
 
   FD.FONT = 'Helvetica, Arial, sans-serif';
 
+  /** Lookup table without a prototype, so untrusted keys like "constructor" never match. */
+  FD.dict = (o) => Object.freeze(Object.assign(Object.create(null), o));
+  FD.has = (o, k) => (typeof k === 'string' || typeof k === 'number') && Object.prototype.hasOwnProperty.call(o, k);
+
   /* ---------- colour helpers for the dark canvas ---------- */
   const rgbOf = (c) => {
     const m = /^#([0-9a-f]{3,8})$/i.exec(String(c || '').trim());

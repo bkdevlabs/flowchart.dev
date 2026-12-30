@@ -59,6 +59,7 @@
     codeMermaid: { label: 'Edit as Mermaid', run: () => FD.code.open('mermaid'), keys: 'code' },
     codeJSON: { label: 'Edit as JSON', run: () => FD.code.open('json'), keys: 'code' },
     save: { label: 'Save as .json file', kbd: `${M}S`, run: saveJSON, keys: 'download backup' },
+    downloadBackup: { label: 'Download autosave backup', run: downloadBackup, keys: 'recover restore conflict other tab' },
     export: { label: 'Export image…', kbd: `${M}E`, run: () => FD.exporter.open('image'), keys: 'png jpg jpeg svg download picture' },
     embed: { label: 'Embed & code…', run: () => FD.exporter.open('embed'), keys: 'html markdown data uri base64 readme' },
     share: { label: 'Copy share link', run: shareLink, enabled: notEmpty, keys: 'url link hash send' },
@@ -473,7 +474,7 @@
   }
 
   function copyMermaid() {
-    FD.copyText(FD.mermaid.stringify(store.doc).code).then((ok) => FD.toast(ok ? 'Mermaid copied to clipboard' : 'Copy failed', { error: !ok }));
+    FD.copyText(FD.code.mermaid()).then((ok) => FD.toast(ok ? 'Mermaid copied to clipboard' : 'Copy failed', { error: !ok }));
   }
 
   function autoLayout() {
@@ -666,6 +667,12 @@
     if (d && FD.ARROWS.some((a) => a.id === d.endArrow)) store.edgeDefaults.endArrow = d.endArrow;
   } catch (e) { /* ignore */ }
 
+  async function downloadBackup() {
+    const text = await store.backup();
+    if (!text) { FD.toast('There is no autosave backup in this browser.'); return; }
+    FD.download('flowchart-autosave-backup.json', text, 'application/json');
+  }
+
   async function openSharedLink() {
     const data = FD.share.fromLocation();
     if (!data) return;
@@ -694,9 +701,18 @@
     });
     FD.theme.on(() => updateChrome());
     store.on(() => updateChromeSoon());
-    await store.restore();
+    let restored;
+    try { restored = await store.restore(); } catch (e) { restored = 'failed'; store.newDoc({ persist: false }); }
+    if (restored === 'failed') {
+      FD.toast('Your autosaved diagram couldn\'t be opened. A copy was kept: ⌘K → “Download autosave backup”.', { error: true, ms: 9000 });
+    }
     syncTitle();
     await openSharedLink();
+    window.addEventListener('hashchange', () => { if (FD.share.fromLocation()) openSharedLink(); });
+    store.onRemote((what) => {
+      if (what === 'synced') { ed.setSelection([]); syncTitle(); FD.toast('Updated with changes made in another tab — undo to go back'); }
+      if (what === 'conflict') FD.toast('Another tab saved different changes. Its version was kept: ⌘K → “Download autosave backup”.', { ms: 8000 });
+    });
     requestAnimationFrame(() => { ed.fit(); updateChrome(); document.documentElement.classList.add('ready'); });
   }
   boot();
