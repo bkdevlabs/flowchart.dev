@@ -72,3 +72,22 @@ test('rotation maps points to and from node space', () => {
   const bb = FD.nodeAABB(n);
   assert.deepEqual([Math.round(bb.w), Math.round(bb.h)], [40, 80]);
 });
+
+test('layoutNested keeps shapes inside their containers, and nested containers inside theirs', () => {
+  const mk = (type, x, y, text, w, h) => FD.store.makeNode(type, x, y, { text, w, h });
+  const outer = mk('container', 0, 0, 'Outer', 600, 500);
+  const inner = mk('container', 300, 250, 'Inner', 250, 200);
+  const a = mk('process', 40, 60, 'A'), b = mk('process', 40, 160, 'B');
+  const c = mk('process', 340, 320, 'C');
+  const out = mk('process', 900, 900, 'Out');
+  const all = [outer, inner, a, b, c, out];
+  const edges = [{ s: a, t: b }, { s: b, t: c }, { s: c, t: out }, { s: out, t: a }];
+  FD.layoutNested(all, edges, 'TB');
+  const within = (n, box) => { const r = FD.nodeBounds(n); return r.x >= box.x && r.y >= box.y && r.x + r.w <= box.x + box.w && r.y + r.h <= box.y + box.h; };
+  for (const n of [a, b, inner]) assert.ok(within(n, outer), `${n.text} stays in Outer`);
+  assert.ok(within(c, inner) && within(c, outer), 'C stays in Inner');
+  const ob = FD.nodeBounds(out);
+  const overlaps = !(ob.x >= outer.x + outer.w || ob.x + ob.w <= outer.x || ob.y >= outer.y + outer.h || ob.y + ob.h <= outer.y);
+  assert.ok(!overlaps, 'Out stays outside');
+  for (const n of all) assert.ok([n.x, n.y, n.w, n.h].every(Number.isFinite));
+});

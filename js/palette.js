@@ -45,6 +45,7 @@
       head.setAttribute('aria-expanded', String(!collapsed.has(id)));
     });
     palette.bindDrag(list);
+    palette.bindKeys(list, () => FD.app.togglePanel('sidebar', false));
     search.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); FD.app.togglePanel('sidebar', false); }
       if (e.key === 'Enter') { const first = list.querySelector('.shape-item'); if (first) { FD.editor.addShape(first.dataset.type); FD.app.togglePanel('sidebar', false); } }
@@ -56,6 +57,14 @@
 
   /** Make every `.shape-item` / `[data-type]` inside `el` draggable onto the canvas. */
   palette.bindDrag = (el) => el.addEventListener('pointerdown', onItemDown);
+
+  /** Keyboard (Enter / Space on a focused shape) adds it in the middle of the view. */
+  palette.bindKeys = (el, after) => el.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-type]');
+    if (!item || e.detail !== 0) return; // pointer clicks go through the drag code
+    FD.editor.addShape(item.dataset.type);
+    if (after) after();
+  });
 
   function itemHTML(s) {
     return `<button class="shape-item" data-type="${s.id}" title="${FD.esc(s.label)}" aria-label="${FD.esc(s.label)}">${palette.preview(s.id)}</button>`;
