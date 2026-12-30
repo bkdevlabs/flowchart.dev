@@ -39,7 +39,7 @@
     return {
       id: FD.uid(),
       type: def.id,
-      x: Math.round(x), y: Math.round(y), w, h,
+      x: Math.round(x), y: Math.round(y), w, h, rotation: 0,
       text: extra.text !== undefined ? extra.text : def.text !== undefined ? def.text : '',
       style: Object.assign({}, FD.DEFAULT_STYLE, def.style || {}, extra.style || {}),
     };
@@ -117,36 +117,9 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store.doc)); } catch (e) { /* storage full or disabled */ }
   }, 300);
 
+  // every document that enters the editor goes through the strict sanitizer
   const normalize = (raw) => {
-    const doc = blankDoc();
-    if (!raw || typeof raw !== 'object') return doc;
-    if (typeof raw.title === 'string') doc.title = raw.title;
-    Object.assign(doc.settings, raw.settings || {});
-    doc.nodes = (Array.isArray(raw.nodes) ? raw.nodes : [])
-      .filter((n) => n && typeof n === 'object' && isFinite(n.x) && isFinite(n.y))
-      .map((n) => {
-        const def = FD.shapeDef(n.type);
-        return {
-          id: String(n.id || FD.uid()), type: def.id,
-          x: +n.x, y: +n.y, w: Math.max(10, +n.w || def.w), h: Math.max(10, +n.h || def.h),
-          text: typeof n.text === 'string' ? n.text : '',
-          style: Object.assign({}, FD.DEFAULT_STYLE, def.style || {}, n.style || {}),
-        };
-      });
-    const ids = new Set(doc.nodes.map((n) => n.id));
-    const end = (e) => {
-      if (e && e.node && ids.has(String(e.node))) return { node: String(e.node), port: FD.PORTS[e.port] ? e.port : null };
-      if (e && isFinite(e.x) && isFinite(e.y)) return { x: +e.x, y: +e.y };
-      return null;
-    };
-    doc.edges = (Array.isArray(raw.edges) ? raw.edges : [])
-      .map((e) => e && ({
-        id: String(e.id || FD.uid()), source: end(e.source), target: end(e.target),
-        label: typeof e.label === 'string' ? e.label : '',
-        style: Object.assign({}, FD.DEFAULT_EDGE_STYLE, e.style || {}),
-      }))
-      .filter((e) => e && e.source && e.target);
-    return doc;
+    try { return FD.sanitizeDoc(raw, { strict: false }).doc; } catch (e) { return blankDoc(); }
   };
 
   /** Replace the whole document (open file / new / restore). */
@@ -159,6 +132,16 @@
   };
 
   store.newDoc = () => store.load(blankDoc());
+
+  /** Replace the diagram with an already-sanitized document as one undo step. */
+  store.replaceDoc = (doc) => {
+    store.doc.title = doc.title;
+    store.doc.settings = doc.settings;
+    store.doc.nodes = doc.nodes;
+    store.doc.edges = doc.edges;
+    store.commit();
+    store.emit('load');
+  };
 
   store.exportJSON = () => JSON.stringify(store.doc, null, 2);
 
