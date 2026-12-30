@@ -1,0 +1,11 @@
+{
+  "name": "flowchart.dev",
+  "private": true,
+  "description": "Drag-and-drop flowchart & diagram builder. Static site, no build step, no runtime dependencies.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
