@@ -1,242 +1,107 @@
-# Flowchart.dev - Professional Flowchart Drawing Tool
+# flowchart.dev
 
-Flowchart.dev is a modern, web-based flowchart drawing application that allows users to create professional diagrams using ANSI standard flowchart symbols. Built with vanilla JavaScript and HTML5 Canvas, it offers a clean, intuitive interface with powerful features like zoom controls, undo/redo functionality, and multiple export options.
+A fast, minimal, drag-and-drop flowchart and diagram builder that runs entirely in the browser — inspired by draw.io and Lucidchart. No sign-up, no server, no build step.
+
+**Live:** https://flowchart.dev
 
 ## Features
 
-### 🎨 ANSI Standard Flowchart Symbols
-- **Process** - Rectangle for general processing steps
-- **Decision** - Diamond for decision points and conditionals
-- **Terminal** - Rounded rectangle for start/end points
-- **Input/Output** - Parallelogram for data input/output operations
-- **Document** - Document shape with wavy bottom
-- **Data** - Parallelogram skewed right for data storage
-- **Predefined Process** - Rectangle with vertical lines for subroutines
-- **Connector** - Circle for connecting flow between pages
+### Shape library, organised by category
+Search or browse ~90 shapes in collapsible groups:
 
-### 🔧 Core Functionality
-- **Drag & Drop Interface** - Simply drag symbols from the toolbar onto the canvas
-- **Smart Connectors** - Draw arrows and lines between shapes with automatic attachment points
-- **Property Editor** - Customize colors, text, and dimensions for each element
-- **Zoom Controls** - Zoom in/out up to 300% with mouse wheel or buttons
-- **Pan Navigation** - Navigate large diagrams with Shift+drag or middle mouse button
-- **Undo/Redo** - Up to 50 levels of undo/redo history
-- **Auto-Save History** - Never lose your work with automatic state management
+| Category | Examples |
+|---|---|
+| **General** | Text, rectangle, rounded rectangle, ellipse, circle, diamond, triangle, hexagon, parallelogram, cylinder, cloud, note, callout, cube, star |
+| **Flowchart** | Start/End, process, decision, data (I/O), predefined process, document, multi-document, manual input/operation, preparation, database, delay, display, on/off-page references, merge, extract, collate, sort, loop limit |
+| **Block Arrows** | Left/right/up/down, double arrow, chevron, step, notched arrow |
+| **Containers & Lanes** | Group, frame, vertical and horizontal swimlanes (contents move with the container) |
+| **UML & Software** | Actor, class, entity (ER), component, package, use case, states, interface, browser window |
+| **Network & Cloud** | User(s), server, desktop, laptop, mobile, database, cloud, internet, firewall, router, switch, load balancer, storage, service/API, function, queue, security, email, file, container, printer |
 
-### 📤 Export & Sharing Options
-- **PNG Export** - Download your flowchart as a high-quality PNG image
-- **Embed Code** - Generate HTML, Base64, or Markdown embed codes
-- **Clean Export** - Exports without UI elements or selection highlights
+### Editing
+- **Drag & drop** shapes from the library onto the canvas (or click/tap a shape to add it to the centre of the view).
+- **Connect** by hovering a shape and dragging from a blue connection point. Drop onto a point to pin the line, or anywhere on a shape to let it pick the best side automatically.
+- **Quick add** — click a blue arrow next to a shape to add a connected copy in that direction (like draw.io).
+- **Connectors**: straight, elbow (orthogonal, optional rounded corners) or curved; 7 arrowhead styles at either end; labels; drag endpoints to reconnect; reverse direction.
+- **Smart alignment guides** and snap-to-grid while moving. Hold <kbd>Alt</kbd> to move freely.
+- **Resize** with 8 handles (hold <kbd>Shift</kbd> to keep proportions).
+- **Inline text editing** — double-click, press <kbd>Enter</kbd>/<kbd>F2</kbd>, or just start typing on a selected shape.
+- **Multi-select** with <kbd>Shift</kbd>-click or a selection box; align and distribute.
+- **Format panel** with one-click colour presets, fill, line colour/width/dash, opacity, shadow, font size/colour/weight/alignment, position and size.
+- Copy, cut, paste (works across tabs), duplicate, delete, bring to front/send to back, unlimited-feel undo/redo (100 steps).
+- Pan with scroll / <kbd>Space</kbd>-drag / middle mouse, zoom with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+scroll or pinch, fit to screen.
+- Right-click context menu, full menu bar and keyboard shortcuts (press <kbd>?</kbd> in the app).
+- **Touch friendly**: tap to add, drag shapes, one-finger pan, pinch zoom, double-tap to edit. Panels become slide-over drawers on phones.
 
-## Installation
+### Export & embed
+- **PNG** (1×–4× resolution, page/white/transparent background), **JPG** and **SVG** downloads, with padding and *selection only* options.
+- **Copy to clipboard** as an image (PNG) or SVG markup.
+- **Embed & code** tab: ready-to-paste **HTML `<img>` tag**, **Markdown**, **CSS background** and **Base64 data URI** for PNG/JPG/SVG, plus **inline SVG** code.
+- SVG downloads contain the editable diagram, so you can open them again in flowchart.dev.
 
-1. Clone or download the repository to your web server:
+### Saving
+- Auto-saves to your browser (localStorage) as you work.
+- **File → Save** downloads a `.json` file; **File → Open** (or drag a `.json`/`.svg` file onto the canvas) loads it back.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+|---|---|
+| Undo / redo | <kbd>Ctrl/⌘ Z</kbd> / <kbd>Ctrl Y</kbd>, <kbd>⇧⌘ Z</kbd> |
+| Copy / cut / paste / duplicate | <kbd>Ctrl/⌘ C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> / <kbd>D</kbd> |
+| Delete | <kbd>Delete</kbd> / <kbd>Backspace</kbd> |
+| Select all | <kbd>Ctrl/⌘ A</kbd> |
+| Edit text | <kbd>Enter</kbd>, <kbd>F2</kbd>, double-click, or type |
+| New line while editing | <kbd>Shift Enter</kbd> |
+| Nudge | Arrow keys (<kbd>Shift</kbd> = 10px) |
+| Zoom in / out / 100% | <kbd>Ctrl/⌘ +</kbd> / <kbd>-</kbd> / <kbd>0</kbd> |
+| Fit to screen | <kbd>Shift 1</kbd> |
+| Bring to front / send to back | <kbd>Ctrl/⌘ ]</kbd> / <kbd>[</kbd> |
+| Save / open / export | <kbd>Ctrl/⌘ S</kbd> / <kbd>O</kbd> / <kbd>E</kbd> |
+| Pan | Scroll, <kbd>Space</kbd>+drag, middle mouse |
+
+## Running locally
+
+It is a static site — open `index.html` directly, or serve the folder:
+
 ```bash
-git clone git@github.com:bkdevlabs/flowchart.dev.git
+git clone https://github.com/bkdevlabs/flowchart.dev.git
 cd flowchart.dev
+python3 -m http.server 8000   # then visit http://localhost:8000
 ```
 
-2. Ensure the following directory structure:
+## Project structure
+
 ```
-flowchart.dev/
-├── index.html
-├── styles/
-│   ├── main.css
-│   ├── toolbar.css
-│   ├── canvas.css
-│   └── properties.css
-└── js/
-    ├── config.js
-    ├── shapes.js
-    ├── canvas.js
-    ├── drag-drop.js
-    ├── connectors.js
-    ├── properties.js
-    ├── export.js
-    ├── history.js
-    ├── zoom.js
-    ├── embed.js
-    └── app.js
+index.html          App shell
+css/app.css         All styles
+js/util.js          Helpers: ids, geometry, text measuring & wrapping, downloads
+js/icons.js         UI icon set
+js/shapes.js        Shape library (categories + shape geometry)
+js/render.js        SVG rendering of shapes and connectors, connector routing
+js/model.js         Diagram model, undo/redo, autosave, JSON load/save
+js/editor.js        Canvas interaction: select, move, resize, connect, guides, text, clipboard
+js/palette.js       Shape library sidebar (search, categories, drag & drop)
+js/format.js        Format panel
+js/export.js        PNG / JPG / SVG export and embed code
+js/app.js           Menus, toolbar, keyboard shortcuts, files, boot
 ```
 
-3. Serve the files through any web server or open `index.html` directly in a browser:
-   - For local testing, you can use a simple HTTP server like Python's built-in server:
-     ```bash
-     python -m http.server 8000
-     ```
-   - Then navigate to `http://localhost:8000` in your web browser.
+Everything is rendered as SVG with plain presentation attributes, so the canvas, previews and every export share exactly the same drawing code.
 
-## Usage Guide
+### Adding a shape
+Add an entry to the list in `js/shapes.js`:
 
-### Creating a Flowchart
+```js
+{ id: 'myShape', cat: 'general', label: 'My Shape', w: 120, h: 60,
+  parts: (w, h) => [{ d: `M0,0H${w}V${h}H0Z` }],         // SVG path(s) in local coordinates
+  textBox: (w, h) => ({ x: 6, y: 4, w: w - 12, h: h - 8 }) } // optional label area
+```
 
-1. **Add Shapes**
-   - Drag any symbol from the left toolbar onto the canvas
-   - Shapes will snap to a grid for easy alignment
+Part `fill` can be omitted (shape fill), `'none'`, `'shade'` (light tint of the line colour) or `'stroke'` (solid line colour). Use `pos: 'below'` for icon-style shapes whose label sits underneath.
 
-2. **Connect Shapes**
-   - Click the "Draw Arrow" or "Draw Line" button in the toolbar
-   - Click on the starting shape (connection points will appear)
-   - Click on the ending shape to create a connection
+## Browser support
+Current Chrome, Edge, Firefox and Safari (desktop and mobile).
 
-3. **Edit Elements**
-   - Click any shape to select it
-   - Use the properties panel on the right to modify:
-     - Text content
-     - Fill color
-     - Stroke color
-     - Text color
-     - Width and height
-   - Double-click shapes to quickly edit text
-
-4. **Navigate the Canvas**
-   - **Zoom**: Ctrl/Cmd + Mouse wheel, or use zoom buttons
-   - **Pan**: Shift + drag, or middle mouse button
-   - **Reset View**: Click "Reset" in zoom controls
-
-### Keyboard Shortcuts
-
-| Shortcut | Action |
-|----------|--------|
-| `Delete` / `Backspace` | Delete selected element |
-| `Ctrl/Cmd + Z` | Undo |
-| `Ctrl/Cmd + Y` | Redo |
-| `Ctrl/Cmd + Shift + Z` | Redo (alternative) |
-| `Ctrl/Cmd + E` | Export as PNG |
-| `Ctrl/Cmd + Plus` | Zoom in |
-| `Ctrl/Cmd + Minus` | Zoom out |
-| `Ctrl/Cmd + 0` | Reset zoom to 100% |
-| `Escape` | Cancel connector drawing / Close modal |
-
-### Exporting Your Flowchart
-
-#### As PNG Image
-1. Click the "Export as PNG" button
-2. The flowchart will be downloaded with a timestamp filename
-
-#### For Web Embedding
-1. Click the "Embed Code" button
-2. Choose your preferred format:
-   - **HTML**: Complete `<img>` tag with embedded base64 data
-   - **Base64**: Raw base64 data URL for custom implementations
-   - **Markdown**: Markdown syntax for documentation
-3. Click "Copy" to copy the code to clipboard
-4. Paste into your website, documentation, or application
-
-### Tips & Best Practices
-
-1. **Organizing Complex Flowcharts**
-   - Use connector circles to link between different sections
-   - Group related processes visually
-   - Maintain consistent flow direction (typically top-to-bottom or left-to-right)
-
-2. **Color Coding**
-   - Use different colors to represent different types of operations
-   - Maintain consistency throughout your diagram
-   - Consider accessibility - ensure sufficient contrast
-
-3. **Text Guidelines**
-   - Keep text concise and action-oriented
-   - Use consistent verb tenses
-   - For decisions, use yes/no questions
-
-4. **Performance**
-   - For very large diagrams, zoom out to see the full picture
-   - The tool handles hundreds of elements smoothly
-   - History is limited to 50 states to maintain performance
-
-## Technical Details
-
-### Browser Requirements
-- Chrome 60+
-- Firefox 55+
-- Safari 11+
-- Edge 79+
-- Canvas API support required
-
-### Architecture
-- **No Dependencies**: Pure vanilla JavaScript implementation
-- **Modular Design**: Separated into logical modules for maintainability
-- **Canvas-Based**: Leverages HTML5 Canvas for smooth rendering
-- **State Management**: Centralized state with history tracking
-
-### Configuration
-Edit `js/config.js` to customize:
-- Default colors
-- Shape dimensions
-- Grid size
-- Zoom limits
-- History depth
-
-## Troubleshooting
-
-### Common Issues
-
-**Shapes not dropping on canvas**
-- Ensure JavaScript is enabled
-- Check browser console for errors
-- Verify all JS files are loaded correctly
-
-**Zoom not working with mouse wheel**
-- Hold Ctrl (Windows/Linux) or Cmd (Mac) while scrolling
-- Check if browser zoom is interfering (reset with Ctrl/Cmd + 0)
-
-**Export produces blank image**
-- Ensure at least one element is on the canvas
-- Check browser permissions for downloads
-
-**Cannot connect shapes**
-- Click "Draw Arrow" or "Draw Line" first
-- Ensure you're clicking directly on shapes
-- Connection points appear when in connector mode
-
-### Performance Optimization
-
-For large diagrams:
-1. Zoom out to reduce rendering complexity
-2. Clear unused elements regularly
-3. Export and start fresh for new sections
-4. Consider breaking very large flows into multiple diagrams
-
-## Contributing
-
-Contributions are welcome! Please consider:
-- Adding new shape types
-- Improving connector routing algorithms
-- Adding collaborative features
-- Implementing save/load functionality
-- Creating themes
-
-## Future Enhancements
-
-Planned features for future releases:
-- Save/Load functionality (JSON format)
-- SVG export option
-- Mobile optimization
-- More shape types (database, cloud, etc.)
-- Curved connectors
-- Text formatting (bold, italic, size)
-- Alignment and distribution tools
-- Layers support
-- Collaborative editing
-- Keyboard-only shape creation
-- Touch device support
-- Dark mode
-
-## Support
-
-For issues, feature requests, or questions:
-- Create an issue on GitHub
-- Email: support@bkdevlabs.com
-
-## Credits
-
-Developed by: Bargav Kondapu  
-Company: BKDevLabs  
-Technical Assistance: Claude Opus 4 (Anthropic)
-
----
-
-Built by BKDevLabs, with the goal of making flowchart creation simple, intuitive, and powerful. Happy flowcharting!  🚀
-
-© 2025 BKDevLabs. All rights reserved.
+## License
+See [LICENSE](LICENSE). © BKDevLabs.
