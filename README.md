@@ -1,8 +1,19 @@
 # flowchart.dev
 
-A fast, minimal, drag-and-drop flowchart and diagram builder that runs entirely in the browser — inspired by draw.io and Lucidchart. No sign-up, no server, no build step.
+Diagrams as code, polished on a canvas. A fast, minimal drag-and-drop flowchart and diagram builder that runs entirely in the browser: write or paste Mermaid, drag shapes around, export PNG/SVG/JPG or embed code. No sign-up, no server, no build step, no third-party code.
 
 **Live:** https://flowchart.dev
+
+## The interface
+
+- **Full-bleed canvas** with a dot grid. Only floating, frosted-glass pills sit on top of it. Dark mode is the default and follows your system; switch with the theme button or ⌘K → *Theme*.
+- **⌘K command palette**, the pill at the top: fuzzy-search every command, shape and template (import, export, share, align, auto-layout, theme…). <kbd>/</kbd> opens the shape library.
+- **Bottom dock** with the core shapes (Process, Decision, Start/End, Data, Database, Container, Text) and the connector style. Drag a shape onto the canvas or click it to add it in the middle of the view. **+** opens the searchable library of about 90 shapes.
+- **Contextual toolbar.** Select something and a small pill appears above it: fill, line colour, dash, font size, bold, text colour, edit label, duplicate, delete. **⋯** opens the full inspector (opacity, shadow, alignment, X/Y/W/H, rotation, layer order). With nothing selected, no panel is shown.
+- **Code ↔ Canvas** (<kbd>⌘J</kbd>): a split drawer with the diagram as **Mermaid** or **JSON**. Edit the code and the canvas updates live. Drag shapes and the code updates. Positions and colours of existing shapes are kept when you edit the code.
+- **Empty state** with three starting points: *Paste Mermaid / JSON*, *Try API flow template*, *Start blank*.
+- **Share links**: ⌘K → *Copy share link* compresses the diagram into the URL hash (`#d=…`). The diagram never touches a server. An empty canvas opens the link directly. If the canvas already has a diagram, the person gets a preview and chooses whether to replace it or add to it.
+- **Templates:** Basic flowchart, API request flow, Swimlane, UML class (⌘K → *template*).
 
 ## Features
 
@@ -23,16 +34,17 @@ Search or browse ~90 shapes in collapsible groups:
 - **Connect** by hovering a shape and dragging from a blue connection point. Drop onto a point to pin the line, or anywhere on a shape to let it pick the best side automatically.
 - **Quick add** — click a blue arrow next to a shape to add a connected copy in that direction (like draw.io).
 - **Connectors**: straight, elbow (orthogonal, optional rounded corners) or curved; 7 arrowhead styles at either end; labels; drag endpoints to reconnect; reverse direction.
+- **Auto-layout** (⌘K → *Auto-layout*) arranges the diagram top-down with a layered layout.
 - **Smart alignment guides** and snap-to-grid while moving. Hold <kbd>Alt</kbd> to move freely.
 - **Resize** with 8 handles (hold <kbd>Shift</kbd> to keep proportions).
 - **Rotate** any shape or icon with the round handle at its top-right corner (snaps to 45°, hold <kbd>Shift</kbd> for 15° steps), with <kbd>Ctrl/⌘ R</kbd> / <kbd>Ctrl/⌘ Shift R</kbd>, or by typing an angle in the format panel. Connectors follow rotated shapes.
 - **Inline text editing** — double-click, press <kbd>Enter</kbd>/<kbd>F2</kbd>, or just start typing on a selected shape.
 - **Multi-select** with <kbd>Shift</kbd>-click or a selection box; align and distribute.
-- **Format panel** with one-click colour presets, fill, line colour/width/dash, opacity, shadow, font size/colour/weight/alignment, position and size.
+- **Contextual toolbar + inspector** with one-click colour presets, fill, line colour/width/dash, opacity, shadow, font size/colour/weight/alignment, position, size and rotation.
 - Copy, cut, paste (works across tabs), duplicate, delete, bring to front/send to back, unlimited-feel undo/redo (100 steps).
 - Pan with scroll / <kbd>Space</kbd>-drag / middle mouse, zoom with <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+scroll or pinch, fit to screen.
-- Right-click context menu, full menu bar and keyboard shortcuts (press <kbd>?</kbd> in the app).
-- **Touch friendly**: tap to add, drag shapes, one-finger pan, pinch zoom, double-tap to edit. Panels become slide-over drawers on phones.
+- Right-click context menu, ⌘K palette and keyboard shortcuts (press <kbd>?</kbd> in the app).
+- **Touch friendly**: tap to add, drag shapes, one-finger pan, pinch zoom, double-tap to edit. The chrome shrinks to fit phones.
 
 ### Export & embed
 - **PNG** (1×–4× resolution, page/white/transparent background), **JPG** and **SVG** downloads, with padding and *selection only* options.
@@ -41,29 +53,45 @@ Search or browse ~90 shapes in collapsible groups:
 - PNG and SVG downloads can include the editable diagram (*Include editable diagram*, on by default), so you can import them again in flowchart.dev. JPG can't carry data.
 
 ### Import
-**File → Import** (<kbd>Ctrl/⌘ I</kbd>), or drop a file onto the canvas. You can also paste code into the import dialog.
+⌘K → **Import** (<kbd>Ctrl/⌘ I</kbd>), drop a file on the canvas, or just **paste** Mermaid, draw.io XML or graph JSON anywhere.
 
 | Input | Result |
 |---|---|
-| flowchart.dev `.json` | Opens as an editable diagram |
+| flowchart.dev `.json` | Opens as an editable diagram (older versions are migrated) |
 | PNG / SVG exported from flowchart.dev | Opens as an editable diagram (read from the embedded data) |
 | Embed code (HTML `<img>`, Markdown, CSS, data URI) of a flowchart.dev PNG/SVG | Opens as an editable diagram |
-| Generic graph JSON (`nodes` + `edges`/`links`, e.g. `{ "nodes": [{ "id": "a", "label": "Start", "type": "start" }], "edges": [{ "from": "a", "to": "b" }] }`) | Shapes are picked from the type/label and the graph is laid out automatically |
+| **Mermaid** `flowchart` / `graph` (`.mmd`, or pasted, with or without a ```` ```mermaid ```` fence) | Editable shapes and connectors: node shapes, labels, dotted/thick links, arrowheads, `&` chains and subgraphs (as containers), laid out automatically. `click`, `style` and `classDef` lines are ignored. |
+| **draw.io / diagrams.net** (`.drawio`, `.xml`, compressed or plain) | Editable shapes and connectors with positions, colours, dashes, rotation and labels. First page only; pictures from other sites are skipped. |
+| Generic graph JSON (`nodes` + `edges`/`links`, optional `direction: "LR"`) | Shapes picked from type/label, laid out automatically |
 | Any other PNG, JPG, GIF, WebP or SVG | You're told it has no diagram data and can insert it as a picture instead |
-| draw.io, Mermaid, other JSON, other file types | Rejected with a message explaining why |
+| Other Mermaid diagram types, other JSON, other file types | Rejected with a message explaining why |
 
-Every import shows a preview first; you choose **Add to current diagram** or **Replace current diagram** (undoable).
-
-**Security** — files are read locally and never uploaded. Imports are checked by content (magic bytes), not only by extension, and a mismatch is rejected; files over 10 MB are refused. All diagram data goes through a strict whitelist sanitizer (known fields only, colours/numbers/enums validated, text stripped of control characters, size limits on shapes, connectors and text), so scripts, event handlers, links and CSS injection are dropped. Foreign SVGs are never inserted into the page — they're rasterised through an `<img>`/canvas, where scripts can't run — and pictures are re-encoded before they're stored. PNG metadata is CRC-checked.
+Every import shows a preview first. You then choose **Add to current diagram** or **Replace current diagram**, and either can be undone.
 
 ### Saving
-- Auto-saves to your browser (localStorage) as you work.
-- **File → Save** downloads a `.json` file; **File → Open** / **Import** (or dropping a file on the canvas) loads it back.
+- Autosaves to **IndexedDB** as you work, so large diagrams with pictures don't hit the ~5 MB localStorage ceiling. A dot next to the title shows the save state, and you get a notice if storage is full. Diagrams saved by older versions in localStorage are moved over automatically.
+- Documents carry a schema `version`. When the format changes, a migration step brings old files up to date, and files from a newer version open with a warning.
+- ⌘K → **Save** downloads a `.json` file. **Open** / **Import** (or dropping a file on the canvas) loads it back.
+
+## Security
+
+flowchart.dev opens files and links from strangers, so every input is treated as hostile:
+
+- **Strict Content-Security-Policy** (`default-src 'none'; script-src 'self'; …; object-src 'none'; base-uri 'none'; form-action 'none'`). There are no inline scripts, no CDNs, no analytics and no third-party code, so a supply-chain attack has nothing to hijack.
+- **Nothing leaves the browser.** Files are read locally, share links live in the URL hash (which is never sent to a server), and pictures from other sites are never fetched.
+- **Whitelist sanitizer** for every diagram, whether loaded, imported, pasted, shared or autosaved. It keeps only known fields, validates colours, numbers and enums, strips control characters from text and limits the number of shapes, connectors and characters. Scripts, event handlers, links and CSS injection are dropped. Labels are always escaped when rendered.
+- **JSON hardening:** `__proto__`, `constructor` and `prototype` keys are dropped while parsing (prototype pollution), and nesting deeper than 64 levels is rejected before parsing, so the stack can't be exhausted.
+- **Image limits:** pixel dimensions are read from the PNG/GIF/JPEG header *before* decoding. Images over 20 000 px on a side or 50 megapixels are refused (decompression bombs). Files over 10 MB and compressed draw.io data over 20 MB are refused too.
+- Imports are checked by content (magic bytes), not just by extension. Foreign SVGs are never put into the page: they're rasterised through `<img>`/canvas, where scripts can't run. PNG metadata is CRC-checked.
 
 ## Keyboard shortcuts
 
 | Action | Shortcut |
 |---|---|
+| Command palette | <kbd>Ctrl/⌘ K</kbd> |
+| Code drawer (Mermaid / JSON) | <kbd>Ctrl/⌘ J</kbd> |
+| Shape library | <kbd>/</kbd> |
+| Apply code now (in the drawer) | <kbd>Ctrl/⌘ Enter</kbd> |
 | Undo / redo | <kbd>Ctrl/⌘ Z</kbd> / <kbd>Ctrl Y</kbd>, <kbd>⇧⌘ Z</kbd> |
 | Copy / cut / paste / duplicate | <kbd>Ctrl/⌘ C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> / <kbd>D</kbd> |
 | Delete | <kbd>Delete</kbd> / <kbd>Backspace</kbd> |
@@ -88,24 +116,42 @@ cd flowchart.dev
 python3 -m http.server 8000   # then visit http://localhost:8000
 ```
 
+### Tests
+
+Unit tests use Node's built-in test runner. You need Node 20 or newer, and there's nothing to install:
+
+```bash
+npm test
+```
+
+They load the app's own browser scripts into a `vm` sandbox and cover the sanitizer (prototype pollution, depth limit, unsafe styles and images, migrations), the PNG embed/read round trip, the Mermaid parser/generator, layout and connector routing, share links and the starter templates. GitHub Actions runs them on every push.
+
 ## Project structure
 
 ```
-index.html          App shell
-css/app.css         All styles
-js/util.js          Helpers: ids, geometry, text measuring & wrapping, downloads, base64
+index.html          App shell (CSP, layout)
+css/app.css         All styles (light + dark themes)
+js/theme.js         Dark / light / system theme
+js/util.js          Helpers: ids, geometry, text measuring & wrapping, downloads, base64, toasts
 js/png.js           PNG chunk reader/writer (embeds diagram data in exported PNGs)
 js/icons.js         UI icon set
 js/shapes.js        Shape library (categories + shape geometry)
 js/render.js        SVG rendering of shapes and connectors, connector routing
-js/sanitize.js      Whitelist sanitizer + limits for every loaded/imported diagram
-js/model.js         Diagram model, undo/redo, autosave, JSON load/save
+js/sanitize.js      Whitelist sanitizer, safe JSON parsing, limits, schema migrations
+js/model.js         Diagram model, undo/redo, IndexedDB autosave
+js/layout.js        Layered auto-layout, port assignment, container fitting
+js/mermaid.js       Mermaid flowchart parser and generator
+js/drawio.js        draw.io / diagrams.net importer
 js/editor.js        Canvas interaction: select, move, resize, connect, guides, text, clipboard
-js/palette.js       Shape library sidebar (search, categories, drag & drop)
-js/format.js        Format panel
+js/palette.js       Shape library popover (search, categories, drag & drop)
+js/format.js        Contextual toolbar and inspector
 js/export.js        PNG / JPG / SVG export and embed code
-js/import.js        File → Import: format detection, validation, graph JSON layout, import dialog
-js/app.js           Menus, toolbar, keyboard shortcuts, files, boot
+js/import.js        Import: format detection, validation, pixel caps, import dialog
+js/share.js         URL-hash share links (CompressionStream)
+js/templates.js     Starter templates
+js/code.js          Code ↔ Canvas drawer (Mermaid / JSON)
+js/app.js           ⌘K palette, dock, commands, shortcuts, files, boot
+tests/              node:test unit tests (npm test)
 ```
 
 Everything is rendered as SVG with plain presentation attributes, so the canvas, previews and every export share exactly the same drawing code.
