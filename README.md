@@ -60,7 +60,7 @@ Search or browse ~90 shapes in collapsible groups:
 | flowchart.dev `.json` | Opens as an editable diagram (older versions are migrated) |
 | PNG / SVG exported from flowchart.dev | Opens as an editable diagram (read from the embedded data) |
 | Embed code (HTML `<img>`, Markdown, CSS, data URI) of a flowchart.dev PNG/SVG | Opens as an editable diagram |
-| **Mermaid** `flowchart` / `graph` (`.mmd`, or pasted, with or without a ```` ```mermaid ```` fence) | Editable shapes and connectors: node shapes, labels, dotted/thick links, arrowheads, `&` chains and subgraphs (as containers), laid out automatically. `click`, `style` and `classDef` lines are ignored. |
+| **Mermaid** `flowchart` / `graph` (`.mmd`, or pasted, with or without a ```` ```mermaid ```` fence) | Editable shapes and connectors: node shapes (brackets and `@{ shape: … }`), labels, dotted/thick/invisible links, arrowheads, edge ids, `&` chains and subgraphs (as containers), laid out automatically. The code itself is kept with the diagram, so comments, ids and `style` / `classDef` / `click` lines survive later edits (`click` is never run). |
 | **draw.io / diagrams.net** (`.drawio`, `.xml`, compressed or plain) | Editable shapes and connectors with positions, colours, dashes, rotation and labels. First page only; pictures from other sites are skipped. |
 | Generic graph JSON (`nodes` + `edges`/`links`, optional `direction: "LR"`) | Shapes picked from type/label, laid out automatically |
 | Any other PNG, JPG, GIF, WebP or SVG | You're told it has no diagram data and can insert it as a picture instead |
@@ -68,8 +68,17 @@ Search or browse ~90 shapes in collapsible groups:
 
 Every import shows a preview first. You then choose **Add to current diagram** or **Replace current diagram**, and either can be undone.
 
+### Mermaid round trips
+The code drawer (<kbd>Ctrl/⌘ J</kbd>) shows the diagram as Mermaid and keeps it in step with the canvas both ways, without rewriting your code:
+- **Canvas → code** edits the Mermaid you wrote rather than regenerating it. Unchanged lines stay byte-for-byte: ids (`A[Login]` stays `A[Login]`), comments, `style`, `classDef`, `click` and `linkStyle` lines, front matter and formatting. Only what changed on the canvas is patched in, and `linkStyle` numbers follow links that moved.
+- **Code → canvas** only removes what you deleted from the code, and the status line says so ("removed 1 shape · undo with Ctrl+Z"). Pictures and connectors with a loose end can't be written in Mermaid, so they are never removed by a code edit; the status line notes that they stay on the canvas only.
+- The parser is checked against the real Mermaid on every flowchart example in Mermaid's documentation (see Tests).
+
 ### Saving
 - Autosaves to **IndexedDB** as you work, so large diagrams with pictures don't hit the ~5 MB localStorage ceiling. A dot next to the title shows the save state, and you get a notice if storage is full. Diagrams saved by older versions in localStorage are moved over automatically.
+- If IndexedDB fails, saves fall back to localStorage, and the newest copy wins on the next load. A synchronous copy is also written when the page is closed, so an edit followed by a quick reload is kept.
+- **Several tabs** stay in step: an edit in one tab shows up in the others (as an undoable step), and a tab never overwrites newer work from another tab without keeping a backup.
+- An autosave is never thrown away. If one can't be opened, the app starts blank and keeps it: ⌘K → **Download autosave backup**. Going over the size limits is refused rather than wiping the diagram.
 - Documents carry a schema `version`. When the format changes, a migration step brings old files up to date, and files from a newer version open with a warning.
 - ⌘K → **Save** downloads a `.json` file. **Open** / **Import** (or dropping a file on the canvas) loads it back.
 
@@ -124,7 +133,22 @@ Unit tests use Node's built-in test runner. You need Node 20 or newer, and there
 npm test
 ```
 
-They load the app's own browser scripts into a `vm` sandbox and cover the sanitizer (prototype pollution, depth limit, unsafe styles and images, migrations), the PNG embed/read round trip, the Mermaid parser/generator, layout and connector routing, share links and the starter templates. GitHub Actions runs them on every push.
+They load the app's own browser scripts into a `vm` sandbox and cover the sanitizer (prototype pollution, depth limit, unsafe styles and images, migrations), hostile input (every text parser must finish quickly; prototype keys are refused), the PNG embed/read round trip, the Mermaid parser and source-preserving writer (every example from Mermaid's docs must come back byte-for-byte), layout and connector routing, share links and the starter templates.
+
+Browser tests drive the real app in Chromium with Playwright:
+
+```bash
+npm install                         # dev dependency: the real Mermaid, for the compatibility tests
+npm i --no-save playwright && npx playwright install chromium
+npm run test:browser
+```
+
+- **Mermaid compatibility**: all 112 flowchart examples from Mermaid's documentation (`tests/fixtures/mermaid-docs.json`) go through both flowchart.dev's parser and the real Mermaid, which must agree on nodes, labels, links and subgraphs. Code flowchart.dev writes, fresh or patched after a canvas edit, must be accepted by the real Mermaid and mean the same diagram.
+- **Persistence**: an edit followed by an immediate reload, going over the shape limit, IndexedDB failing part-way, an autosave that can no longer be opened, and two tabs editing at once.
+- **Share links**: crafted links (prototype keys), links pasted into an open tab, links over a non-empty canvas, and garbage links.
+- **Code drawer, keyboard, phones and auto-layout.**
+
+GitHub Actions runs both on every push.
 
 ## Project structure
 
@@ -140,7 +164,7 @@ js/render.js        SVG rendering of shapes and connectors, connector routing
 js/sanitize.js      Whitelist sanitizer, safe JSON parsing, limits, schema migrations
 js/model.js         Diagram model, undo/redo, IndexedDB autosave
 js/layout.js        Layered auto-layout, port assignment, container fitting
-js/mermaid.js       Mermaid flowchart parser and generator
+js/mermaid.js       Mermaid flowchart lexer/parser and source-preserving writer
 js/drawio.js        draw.io / diagrams.net importer
 js/editor.js        Canvas interaction: select, move, resize, connect, guides, text, clipboard
 js/palette.js       Shape library popover (search, categories, drag & drop)
@@ -152,6 +176,8 @@ js/templates.js     Starter templates
 js/code.js          Code ↔ Canvas drawer (Mermaid / JSON)
 js/app.js           ⌘K palette, dock, commands, shortcuts, files, boot
 tests/              node:test unit tests (npm test)
+tests/browser/      Playwright browser tests (npm run test:browser)
+tests/fixtures/     Flowchart examples from Mermaid's documentation (MIT)
 ```
 
 Everything is rendered as SVG with plain presentation attributes, so the canvas, previews and every export share exactly the same drawing code.
