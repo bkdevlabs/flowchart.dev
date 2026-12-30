@@ -25,6 +25,7 @@ Search or browse ~90 shapes in collapsible groups:
 - **Connectors**: straight, elbow (orthogonal, optional rounded corners) or curved; 7 arrowhead styles at either end; labels; drag endpoints to reconnect; reverse direction.
 - **Smart alignment guides** and snap-to-grid while moving. Hold <kbd>Alt</kbd> to move freely.
 - **Resize** with 8 handles (hold <kbd>Shift</kbd> to keep proportions).
+- **Rotate** any shape or icon with the round handle at its top-right corner (snaps to 45°, hold <kbd>Shift</kbd> for 15° steps), with <kbd>Ctrl/⌘ R</kbd> / <kbd>Ctrl/⌘ Shift R</kbd>, or by typing an angle in the format panel. Connectors follow rotated shapes.
 - **Inline text editing** — double-click, press <kbd>Enter</kbd>/<kbd>F2</kbd>, or just start typing on a selected shape.
 - **Multi-select** with <kbd>Shift</kbd>-click or a selection box; align and distribute.
 - **Format panel** with one-click colour presets, fill, line colour/width/dash, opacity, shadow, font size/colour/weight/alignment, position and size.
@@ -37,11 +38,27 @@ Search or browse ~90 shapes in collapsible groups:
 - **PNG** (1×–4× resolution, page/white/transparent background), **JPG** and **SVG** downloads, with padding and *selection only* options.
 - **Copy to clipboard** as an image (PNG) or SVG markup.
 - **Embed & code** tab: ready-to-paste **HTML `<img>` tag**, **Markdown**, **CSS background** and **Base64 data URI** for PNG/JPG/SVG, plus **inline SVG** code.
-- SVG downloads contain the editable diagram, so you can open them again in flowchart.dev.
+- PNG and SVG downloads can include the editable diagram (*Include editable diagram*, on by default), so you can import them again in flowchart.dev. JPG can't carry data.
+
+### Import
+**File → Import** (<kbd>Ctrl/⌘ I</kbd>), or drop a file onto the canvas. You can also paste code into the import dialog.
+
+| Input | Result |
+|---|---|
+| flowchart.dev `.json` | Opens as an editable diagram |
+| PNG / SVG exported from flowchart.dev | Opens as an editable diagram (read from the embedded data) |
+| Embed code (HTML `<img>`, Markdown, CSS, data URI) of a flowchart.dev PNG/SVG | Opens as an editable diagram |
+| Generic graph JSON (`nodes` + `edges`/`links`, e.g. `{ "nodes": [{ "id": "a", "label": "Start", "type": "start" }], "edges": [{ "from": "a", "to": "b" }] }`) | Shapes are picked from the type/label and the graph is laid out automatically |
+| Any other PNG, JPG, GIF, WebP or SVG | You're told it has no diagram data and can insert it as a picture instead |
+| draw.io, Mermaid, other JSON, other file types | Rejected with a message explaining why |
+
+Every import shows a preview first; you choose **Add to current diagram** or **Replace current diagram** (undoable).
+
+**Security** — files are read locally and never uploaded. Imports are checked by content (magic bytes), not only by extension, and a mismatch is rejected; files over 10 MB are refused. All diagram data goes through a strict whitelist sanitizer (known fields only, colours/numbers/enums validated, text stripped of control characters, size limits on shapes, connectors and text), so scripts, event handlers, links and CSS injection are dropped. Foreign SVGs are never inserted into the page — they're rasterised through an `<img>`/canvas, where scripts can't run — and pictures are re-encoded before they're stored. PNG metadata is CRC-checked.
 
 ### Saving
 - Auto-saves to your browser (localStorage) as you work.
-- **File → Save** downloads a `.json` file; **File → Open** (or drag a `.json`/`.svg` file onto the canvas) loads it back.
+- **File → Save** downloads a `.json` file; **File → Open** / **Import** (or dropping a file on the canvas) loads it back.
 
 ## Keyboard shortcuts
 
@@ -57,7 +74,8 @@ Search or browse ~90 shapes in collapsible groups:
 | Zoom in / out / 100% | <kbd>Ctrl/⌘ +</kbd> / <kbd>-</kbd> / <kbd>0</kbd> |
 | Fit to screen | <kbd>Shift 1</kbd> |
 | Bring to front / send to back | <kbd>Ctrl/⌘ ]</kbd> / <kbd>[</kbd> |
-| Save / open / export | <kbd>Ctrl/⌘ S</kbd> / <kbd>O</kbd> / <kbd>E</kbd> |
+| Save / open / import / export | <kbd>Ctrl/⌘ S</kbd> / <kbd>O</kbd> / <kbd>I</kbd> / <kbd>E</kbd> |
+| Rotate 90° clockwise / counter-clockwise | <kbd>Ctrl/⌘ R</kbd> / <kbd>Ctrl/⌘ Shift R</kbd> |
 | Pan | Scroll, <kbd>Space</kbd>+drag, middle mouse |
 
 ## Running locally
@@ -75,15 +93,18 @@ python3 -m http.server 8000   # then visit http://localhost:8000
 ```
 index.html          App shell
 css/app.css         All styles
-js/util.js          Helpers: ids, geometry, text measuring & wrapping, downloads
+js/util.js          Helpers: ids, geometry, text measuring & wrapping, downloads, base64
+js/png.js           PNG chunk reader/writer (embeds diagram data in exported PNGs)
 js/icons.js         UI icon set
 js/shapes.js        Shape library (categories + shape geometry)
 js/render.js        SVG rendering of shapes and connectors, connector routing
+js/sanitize.js      Whitelist sanitizer + limits for every loaded/imported diagram
 js/model.js         Diagram model, undo/redo, autosave, JSON load/save
 js/editor.js        Canvas interaction: select, move, resize, connect, guides, text, clipboard
 js/palette.js       Shape library sidebar (search, categories, drag & drop)
 js/format.js        Format panel
 js/export.js        PNG / JPG / SVG export and embed code
+js/import.js        File → Import: format detection, validation, graph JSON layout, import dialog
 js/app.js           Menus, toolbar, keyboard shortcuts, files, boot
 ```
 
