@@ -4,6 +4,7 @@
  *   • flowchart.dev diagrams: .json files, and PNG/SVG exports that carry the
  *     editable diagram (also when pasted as embed code / data URI)
  *   • generic graph JSON ({ nodes, edges } / { nodes, links } …), laid out automatically
+ *   • Mermaid flowcharts and draw.io / diagrams.net files
  *   • plain pictures (PNG/JPG/GIF/WebP/SVG without diagram data) → can be
  *     inserted as a picture after the user is told they are not editable
  * Everything is processed locally; nothing is uploaded or executed.
@@ -17,7 +18,10 @@
 
   const MAX_FILE = 10 * 1024 * 1024;
   const MAX_PICTURE_SIDE = 2000;
-  const ALLOWED_EXT = ['json', 'png', 'svg', 'jpg', 'jpeg', 'gif', 'webp', 'txt', 'md', 'html', 'htm'];
+  // decompression-bomb guard: a tiny file can declare a gigantic canvas
+  const MAX_SOURCE_PIXELS = 50e6;
+  const MAX_SOURCE_SIDE = 20000;
+  const ALLOWED_EXT = ['json', 'png', 'svg', 'jpg', 'jpeg', 'gif', 'webp', 'txt', 'md', 'html', 'htm', 'mmd', 'mermaid', 'drawio', 'xml'];
   const im = (FD.importer = { ACCEPT: ALLOWED_EXT.map((e) => '.' + e).join(',') });
 
   const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
@@ -33,6 +37,29 @@
     return null;
   };
   const MIME = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+  /** Read width/height from image headers and refuse absurd sizes before the browser decodes them. */
+  function imageSize(b, kind) {
+    const u32 = (i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+    if (kind === 'png' && b.length >= 24) return { w: u32(16), h: u32(20) };
+    if (kind === 'gif' && b.length >= 10) return { w: b[6] | (b[7] << 8), h: b[8] | (b[9] << 8) };
+    if (kind === 'jpg') {
+      for (let i = 2; i + 9 < b.length;) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1];
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8] };
+        if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+        i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+      }
+    }
+    return null; // WebP/SVG: checked after decoding, before drawing to a canvas
+  }
+  function checkDimensions(bytes, kind) {
+    const d = imageSize(bytes, kind);
+    if (d && (d.w > MAX_SOURCE_SIDE || d.h > MAX_SOURCE_SIDE || d.w * d.h > MAX_SOURCE_PIXELS)) {
+      throw new ImportError(`The image is too large (${d.w} × ${d.h} pixels).`, `Pictures can be at most ${MAX_SOURCE_SIDE} pixels wide or tall and ${MAX_SOURCE_PIXELS / 1e6} megapixels.`);
+    }
+  }
 
   /** Parse a File. Resolves to a result, or rejects with ImportError. */
   im.parseFile = async (file) => {
@@ -59,6 +86,7 @@
     if (kind && kind !== 'binary' && e && !['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(e)) {
       throw new ImportError(`The file's contents don't match its .${e} extension.`, 'It was not imported for safety.');
     }
+    if (kind) checkDimensions(bytes, kind);
     if (kind === 'png') {
       const text = FD.png.readDiagram(bytes);
       if (text) return fromJSONText(text, 'PNG image');
@@ -85,12 +113,10 @@
     if (/^[[{]/.test(text)) return fromJSONText(text, name && /\.json$/i.test(name) ? 'JSON file' : 'JSON');
 
     if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(text)) return fromSVGText(text);
-    if (/<mxfile|<mxGraphModel/i.test(text)) {
-      throw new ImportError('draw.io files aren\'t supported.', 'Export from draw.io as PNG/SVG to insert it as a picture.');
+    if (FD.drawio.looksLike(text)) {
+      return FD.drawio.parse(text).then((r) => ({ kind: 'diagram', doc: r.doc, warnings: r.warnings, source: 'draw.io file' }));
     }
-    if (/^(graph|flowchart)\s+(TD|TB|BT|LR|RL)\b/i.test(text)) {
-      throw new ImportError('Mermaid code isn\'t supported yet.', 'Use flowchart.dev JSON, or JSON with "nodes" and "edges".');
-    }
+    if (FD.mermaid.looksLike(text) || FD.mermaid.isOtherDiagram(text)) return im.fromMermaid(text);
 
     // embed code: HTML <img>, Markdown, CSS url(), or a bare data URI
     const m = /data:image\/(png|jpeg|jpg|gif|webp|svg\+xml)((?:;[a-z-]+=[^;,"')\s]+)*)(;base64)?,([^"')\s]+)/i.exec(text);
@@ -110,7 +136,14 @@
       return parseBytes(bytes, '', type === 'jpeg' ? 'jpg' : type);
     }
     throw new ImportError('This content isn\'t in a format flowchart.dev understands.',
-      'Paste flowchart.dev JSON, an embed code (HTML, Markdown or data URI) or SVG — or choose a .json/.png/.svg file.');
+      'Paste Mermaid, flowchart.dev JSON, draw.io XML, an embed code (HTML, Markdown or data URI) or SVG — or choose a file.');
+  };
+
+  /** Mermaid flowchart text → diagram result (laid out automatically). */
+  im.fromMermaid = (text) => {
+    const g = FD.mermaid.parse(text);
+    const { doc, warnings } = FD.mermaid.toDoc(g, { title: 'Mermaid diagram' });
+    return { kind: 'diagram', doc, warnings, source: 'Mermaid flowchart' };
   };
 
   function fromSVGText(svg) {
@@ -127,11 +160,7 @@
   }
 
   function fromJSONText(text, source) {
-    let data;
-    try { data = JSON.parse(text); } catch (err) {
-      throw new ImportError('The JSON is not valid.', String(err.message || '').replace(/^JSON\.parse: /, ''));
-    }
-    return fromJSON(data, source);
+    return fromJSON(FD.parseJSON(text), source);
   }
 
   /* ======================= JSON formats ======================= */
@@ -146,7 +175,7 @@
   function fromJSON(data, source) {
     if (Array.isArray(data)) data = { nodes: data };
     if (!data || typeof data !== 'object') throw new ImportError('The JSON does not describe a diagram.');
-    if (isNative(data) || (data.version === 2 && Array.isArray(data.nodes))) {
+    if (isNative(data) || (Number.isInteger(data.version) && data.version >= 1 && Array.isArray(data.nodes) && Array.isArray(data.edges))) {
       const { doc, warnings } = FD.sanitizeDoc(data);
       if (!doc.nodes.length && !doc.edges.length) {
         if (data.nodes.length) throw new ImportError('None of the shapes in this file could be read.', 'The file may be damaged.');
@@ -186,7 +215,7 @@
     let rawEdges = pick(data, EDGE_LISTS);
     if (rawNodes !== undefined && !Array.isArray(rawNodes)) {
       // allow { nodes: { id: {...} } }
-      if (rawNodes && typeof rawNodes === 'object') rawNodes = Object.entries(rawNodes).map(([id, v]) => (v && typeof v === 'object' ? Object.assign({ id }, v) : { id, label: labelOf(v) || id }));
+      if (rawNodes && typeof rawNodes === 'object') rawNodes = Object.entries(rawNodes).map(([id, v]) => (v && typeof v === 'object' ? Object.assign({ id }, FD.safeCopy(v)) : { id, label: labelOf(v) || id }));
       else rawNodes = undefined;
     }
     if (rawEdges !== undefined && !Array.isArray(rawEdges)) rawEdges = undefined;
@@ -207,13 +236,7 @@
       const label = labelOf(pick(n, ['label', 'text', 'title', 'name', 'value', 'caption'])) || key;
       const type = mapType(pick(n, ['shape', 'type', 'kind', 'category']), label);
       const def = FD.SHAPES[type];
-      const node = store.makeNode(type, 0, 0, { text: label.slice(0, FD.LIMITS.text) });
-      if (!def.pos && !def.aspect && label) {
-        const longest = Math.max(...label.split('\n').map((l) => FD.measure(l, 13)));
-        node.w = Math.round(FD.clamp(longest + 36, def.w, 240));
-        const lines = FD.wrapText(label, FD.textBox(node).w, 13).length;
-        node.h = Math.max(def.h, Math.round(lines * 16.25 + 24));
-      }
+      const node = FD.fitNodeToText(store.makeNode(type, 0, 0, { text: label.slice(0, FD.LIMITS.text) }));
       const fill = pick(n, ['color', 'fill', 'background']);
       if (typeof fill === 'string') node.style.fill = fill; // validated by the sanitizer below
       const x = pick(n, ['x']), y = pick(n, ['y']);
@@ -249,82 +272,20 @@
     if (skipped) warnings.push(`${skipped} node(s) without a usable id were skipped.`);
     if (dangling) warnings.push(`${dangling} connection(s) pointing to unknown nodes were skipped.`);
 
-    const laidOut = layout(nodes, edges);
+    const dirRaw = String(pick(data, ['direction', 'rankdir', 'orientation']) || '').toUpperCase();
+    const laidOut = FD.layoutGraph(nodes, edges, { TD: 'TB', TB: 'TB', BT: 'BT', LR: 'LR', RL: 'RL', HORIZONTAL: 'LR', VERTICAL: 'TB' }[dirRaw] || 'TB');
     if (laidOut) warnings.unshift('Positions weren\'t included, so the diagram was laid out automatically.');
 
+    const edgeObjs = edges.map((e) => ({ s: e.s, t: e.t, edge: { id: FD.uid(), source: { node: e.s.id }, target: { node: e.t.id }, label: e.label, style: Object.assign({}, store.edgeDefaults) } }));
+    if (laidOut) FD.assignPorts(edgeObjs.filter((e) => !e.s._pos || !e.t._pos), dirRaw ? ({ TD: 'TB', TB: 'TB', BT: 'BT', LR: 'LR', RL: 'RL', HORIZONTAL: 'LR', VERTICAL: 'TB' }[dirRaw] || 'TB') : 'TB');
     const raw = {
-      version: 2,
+      version: FD.SCHEMA_VERSION,
       title: labelOf(pick(data, ['title', 'name', 'label'])) || 'Imported diagram',
       nodes: nodes.map((nd) => { const c = Object.assign({}, nd); delete c._pos; return c; }),
-      edges: edges.map((e) => ({ id: FD.uid(), source: { node: e.s.id }, target: { node: e.t.id }, label: e.label, style: Object.assign({}, store.edgeDefaults) })),
+      edges: edgeObjs.map((e) => e.edge),
     };
     const res = FD.sanitizeDoc(raw);
     return { kind: 'diagram', doc: res.doc, warnings: warnings.concat(res.warnings), source: (source || 'JSON') + ' (nodes & edges)' };
-  }
-
-  /** Simple layered top-to-bottom layout. Returns true when it placed anything. */
-  function layout(nodes, edges) {
-    const fixed = nodes.filter((n) => n._pos);
-    for (const n of fixed) { n.x = n._pos.x; n.y = n._pos.y; }
-    const free = nodes.filter((n) => !n._pos);
-    if (!free.length) return false;
-    const idx = new Map(free.map((n, i) => [n, i]));
-    const out = free.map(() => []);
-    const indeg = free.map(() => 0);
-    // drop back edges (iterative DFS) so cycles don't break ranking
-    const adj = free.map(() => []);
-    for (const e of edges) if (idx.has(e.s) && idx.has(e.t) && e.s !== e.t) adj[idx.get(e.s)].push(idx.get(e.t));
-    const state = free.map(() => 0);
-    for (let r = 0; r < free.length; r++) {
-      if (state[r]) continue;
-      const stack = [[r, 0]];
-      state[r] = 1;
-      while (stack.length) {
-        const top = stack[stack.length - 1];
-        const [u, i] = top;
-        if (i < adj[u].length) {
-          top[1]++;
-          const v = adj[u][i];
-          if (state[v] === 0) { state[v] = 1; stack.push([v, 0]); out[u].push(v); indeg[v]++; }
-          else if (state[v] === 2) { out[u].push(v); indeg[v]++; }
-          // state 1 = back edge: ignored for ranking
-        } else { state[u] = 2; stack.pop(); }
-      }
-    }
-    const rank = free.map(() => 0);
-    const q = [];
-    indeg.forEach((d, i) => { if (!d) q.push(i); });
-    const deg = indeg.slice();
-    while (q.length) {
-      const u = q.shift();
-      for (const v of out[u]) { rank[v] = Math.max(rank[v], rank[u] + 1); if (--deg[v] === 0) q.push(v); }
-    }
-    const rows = [];
-    free.forEach((n, i) => { (rows[rank[i]] = rows[rank[i]] || []).push(i); });
-    const order = new Map();
-    // one barycentre pass keeps connected nodes roughly above each other
-    rows.forEach((row, r) => {
-      if (r > 0) {
-        const parents = new Map();
-        for (const [u, vs] of out.entries()) for (const v of vs) if (rank[u] === r - 1) (parents.get(v) || parents.set(v, []).get(v)).push(order.get(u));
-        row.sort((a, b) => avg(parents.get(a), a) - avg(parents.get(b), b));
-      }
-      row.forEach((i, k) => order.set(i, k));
-    });
-    function avg(list, fallback) { return list && list.length ? list.reduce((s, v) => s + v, 0) / list.length : fallback; }
-
-    const GX = 60, GY = 70;
-    let y = fixed.length ? Math.max(...fixed.map((n) => n.y + n.h)) + 100 : 0;
-    for (const row of rows) {
-      if (!row) continue;
-      const ns = row.map((i) => free[i]);
-      const width = ns.reduce((s, n) => s + n.w, 0) + GX * (ns.length - 1);
-      const rowH = Math.max(...ns.map((n) => FD.nodeBounds(n).h));
-      let x = -width / 2;
-      for (const n of ns) { n.x = Math.round(x); n.y = Math.round(y + (rowH - n.h) / 2); x += n.w + GX; }
-      y += rowH + GY;
-    }
-    return true;
   }
 
   /* ======================= pictures ======================= */
@@ -340,6 +301,10 @@
     img.onload = () => {
       URL.revokeObjectURL(url);
       let w = img.naturalWidth || 300, h = img.naturalHeight || 150;
+      if (w > MAX_SOURCE_SIDE || h > MAX_SOURCE_SIDE || w * h > MAX_SOURCE_PIXELS) {
+        reject(new ImportError(`The image is too large (${w} × ${h} pixels).`, `Pictures can be at most ${MAX_SOURCE_PIXELS / 1e6} megapixels.`));
+        return;
+      }
       const k = Math.min(1, MAX_PICTURE_SIDE / Math.max(w, h));
       w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
       const c = document.createElement('canvas');
@@ -421,10 +386,10 @@
           <input type="file" accept="${im.ACCEPT}" hidden>
           ${FD.icon('upload', 22)}
           <span><b>Choose a file</b> or drop it here</span>
-          <small>flowchart.dev JSON, PNG or SVG · JSON with nodes &amp; edges · pictures (PNG, JPG, GIF, WebP) · up to ${fmtSize(MAX_FILE)}</small>
+          <small>flowchart.dev JSON, PNG or SVG · Mermaid · draw.io · JSON with nodes &amp; edges · pictures (PNG, JPG, GIF, WebP) · up to ${fmtSize(MAX_FILE)}</small>
         </label>
         <div class="or"><span>or paste code</span></div>
-        <textarea class="paste" spellcheck="false" placeholder="Paste flowchart.dev JSON, an embed code (HTML, Markdown or data URI) or SVG…"></textarea>
+        <textarea class="paste" spellcheck="false" placeholder="Paste Mermaid (flowchart TD …), flowchart.dev JSON, draw.io XML, an embed code or SVG…"></textarea>
         <div class="import-row"><button class="btn" data-act="parse-text">Import from text</button></div>
         <div class="import-result" aria-live="polite"></div>
         <p class="import-note">${FD.icon('shield', 14)} Files are read locally in your browser and never uploaded. Only diagram data is used — scripts, links and anything else are ignored.</p>
@@ -461,7 +426,7 @@
       if (!b) return;
       const act = b.dataset.act;
       if (act === 'parse-text') {
-        try { show(im.parseText(root.querySelector('.paste').value, '')); } catch (err) { fail(err); }
+        try { show(await im.parseText(root.querySelector('.paste').value, '')); } catch (err) { fail(err); }
         return;
       }
       if (!current) return;
