@@ -5,6 +5,26 @@
 
   FD.FONT = 'Helvetica, Arial, sans-serif';
 
+  /* ---------- colour helpers for the dark canvas ---------- */
+  const rgbOf = (c) => {
+    const m = /^#([0-9a-f]{3,8})$/i.exec(String(c || '').trim());
+    if (!m) return null;
+    let h = m[1];
+    if (h.length <= 4) h = h.split('').map((x) => x + x).join('');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  };
+  const hex = (rgb) => '#' + rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+  /** Same transform as CSS `invert(1) hue-rotate(180deg)` (it is its own inverse). */
+  FD.invertHue = (c) => {
+    const rgb = rgbOf(c);
+    if (!rgb) return c;
+    const [r, g, b] = rgb.map((v) => 255 - v);
+    return hex([-0.574 * r + 1.43 * g + 0.144 * b, 0.426 * r + 0.43 * g + 0.144 * b, 0.426 * r + 1.43 * g - 0.856 * b]);
+  };
+  /** Page colour as shown on the dark stage: white pages become the stage colour. */
+  FD.darkPage = (c) => (/^#f{3}(f{3})?$/i.test(String(c)) ? '#0b0d12' : FD.invertHue(c));
+  FD.isDarkColor = (c) => { const rgb = rgbOf(c); return !!rgb && rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 < 128; };
+
   FD.uid = () => Math.random().toString(36).slice(2, 10);
 
   FD.esc = (s) =>
@@ -147,13 +167,14 @@
   };
 
   let toastTimer;
-  FD.toast = (msg) => {
+  FD.toast = (msg, { error = false, ms } = {}) => {
     let el = FD.$('#toast');
     if (!el) return;
     el.textContent = msg;
+    el.classList.toggle('error', !!error);
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms || (error ? 4000 : 1900));
   };
 
   /* ---------- bytes <-> base64 / data URLs ---------- */

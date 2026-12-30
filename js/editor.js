@@ -6,7 +6,7 @@
   const store = FD.store;
   const n = FD.n;
 
-  const ACCENT = '#2563eb';
+  const ACCENT = '#6366f1';
   const GUIDE = '#ec4899';
   const GRID = 10;
   const ZOOM_MIN = 0.1, ZOOM_MAX = 4;
@@ -20,6 +20,7 @@
     spaceDown: false,
     pointers: new Map(),
     listeners: new Set(),
+    insets: { top: 60, bottom: 72 },
   });
 
   let svg, content, overlay, underlay, viewport, wrap, editorWrap, editorEl;
@@ -58,6 +59,7 @@
     });
 
     window.addEventListener('resize', () => ed.invalidate(false));
+    if (FD.theme) FD.theme.on(() => ed.invalidate(true));
     store.on((reason) => {
       if (reason === 'load' || reason === 'history') {
         for (const id of [...ed.sel]) if (!store.item(id)) ed.sel.delete(id);
@@ -82,16 +84,21 @@
     const { x, y, zoom } = ed.view;
     viewport.setAttribute('transform', `translate(${n(x)},${n(y)}) scale(${zoom})`);
     const s = store.doc.settings;
-    wrap.style.backgroundColor = s.background || '#ffffff';
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const page = s.background || '#ffffff';
+    // in dark mode the canvas SVG is shown through invert+hue-rotate, so the page colour is converted the same way
+    const shown = dark ? FD.darkPage(page) : page;
+    wrap.style.backgroundColor = shown;
     if (s.grid) {
       const g = 20 * zoom;
-      wrap.style.backgroundImage = g >= 6 ? 'radial-gradient(circle, #cbd5e1 1px, transparent 1.2px)' : 'none';
+      const dot = FD.isDarkColor(shown) ? 'rgba(255,255,255,.13)' : 'rgba(15,23,42,.17)';
+      wrap.style.backgroundImage = g >= 6 ? `radial-gradient(circle, ${dot} 1px, transparent 1.2px)` : 'none';
       wrap.style.backgroundSize = `${g}px ${g}px`;
       wrap.style.backgroundPosition = `${x - g / 2}px ${y - g / 2}px`;
     } else wrap.style.backgroundImage = 'none';
 
     if (contentDirty) {
-      content.innerHTML = FD.renderDiagram(store.doc, { hideTextOf: ed.editing && ed.editing.id, labelBg: s.background || '#ffffff' });
+      content.innerHTML = FD.renderDiagram(store.doc, { hideTextOf: ed.editing && ed.editing.id, labelBg: dark ? FD.invertHue(shown) : page });
       contentDirty = false;
     }
     const ov = renderOverlay();
@@ -737,11 +744,14 @@
     const b = FD.diagramBounds(store.doc);
     const r = svg.getBoundingClientRect();
     if (!b || !r.width) { ed.view = { x: r.width / 2 || 0, y: r.height / 3 || 0, zoom: 1 }; ed.invalidate(false); ed.emitUI('zoom'); return; }
-    const pad = Math.min(60, r.width * 0.08);
-    const z = FD.clamp(Math.min((r.width - pad * 2) / b.w, (r.height - pad * 2) / b.h, maxZoom), ZOOM_MIN, ZOOM_MAX);
+    // keep clear of the floating chrome (top pills, bottom dock)
+    const pad = Math.min(48, r.width * 0.06);
+    const top = ed.insets.top, bottom = ed.insets.bottom;
+    const availH = Math.max(80, r.height - top - bottom);
+    const z = FD.clamp(Math.min((r.width - pad * 2) / b.w, (availH - pad) / b.h, maxZoom), ZOOM_MIN, ZOOM_MAX);
     ed.view.zoom = z;
     ed.view.x = r.width / 2 - (b.x + b.w / 2) * z;
-    ed.view.y = r.height / 2 - (b.y + b.h / 2) * z;
+    ed.view.y = top + availH / 2 - (b.y + b.h / 2) * z;
     ed.invalidate(false);
     ed.emitUI('zoom');
   };
@@ -871,6 +881,9 @@
   ed.dropShape = (type, clientX, clientY) => {
     const r = svg.getBoundingClientRect();
     if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+    // dropped onto floating chrome (dock, panels): cancel
+    const hit = document.elementFromPoint(clientX, clientY);
+    if (hit && hit.closest('.chrome, .code-drawer')) return null;
     return ed.addShape(type, ed.toWorld(clientX, clientY));
   };
 
@@ -941,7 +954,8 @@
   ed.cut = () => { if (ed.copy()) ed.deleteSelection(); };
   ed.paste = () => {
     let clip = ed.clipboard;
-    try { const s = localStorage.getItem(CLIP_KEY); if (s) clip = JSON.parse(s); } catch (e) { /* ignore */ }
+    // the shared clipboard lives in localStorage, so treat it like any other outside data
+    try { const s = localStorage.getItem(CLIP_KEY); if (s) clip = FD.sanitizeDoc(FD.parseJSON(s), { strict: false }).doc; } catch (e) { /* ignore */ }
     if (!clip || (!clip.nodes.length && !clip.edges.length)) return;
     pasteCount++;
     insert(clip, 20 * pasteCount);

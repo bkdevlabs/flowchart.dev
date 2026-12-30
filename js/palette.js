@@ -30,7 +30,7 @@
         <input id="shapeSearch" type="search" placeholder="Search shapes" autocomplete="off" spellcheck="false" aria-label="Search shapes">
       </div>
       <div class="shape-lib" id="shapeLib"></div>
-      <div class="sidebar-foot">Drag a shape onto the canvas, or click to add.</div>`;
+      <div class="sidebar-foot">Drag onto the canvas, or click to add · <kbd>/</kbd> to search</div>`;
     list = FD.$('#shapeLib');
     search = FD.$('#shapeSearch');
     search.addEventListener('input', render);
@@ -44,8 +44,18 @@
       head.parentElement.classList.toggle('collapsed', collapsed.has(id));
       head.setAttribute('aria-expanded', String(!collapsed.has(id)));
     });
-    list.addEventListener('pointerdown', onItemDown);
+    palette.bindDrag(list);
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); FD.app.togglePanel('sidebar', false); }
+      if (e.key === 'Enter') { const first = list.querySelector('.shape-item'); if (first) { FD.editor.addShape(first.dataset.type); FD.app.togglePanel('sidebar', false); } }
+      e.stopPropagation();
+    });
   };
+
+  palette.focusSearch = () => { search.value = ''; render(); search.focus(); };
+
+  /** Make every `.shape-item` / `[data-type]` inside `el` draggable onto the canvas. */
+  palette.bindDrag = (el) => el.addEventListener('pointerdown', onItemDown);
 
   function itemHTML(s) {
     return `<button class="shape-item" data-type="${s.id}" title="${FD.esc(s.label)}" aria-label="${FD.esc(s.label)}">${palette.preview(s.id)}</button>`;
@@ -76,7 +86,7 @@
   let drag = null;
 
   function onItemDown(e) {
-    const item = e.target.closest('.shape-item');
+    const item = e.target.closest('[data-type]');
     if (!item || e.button > 0) return;
     e.preventDefault();
     drag = { type: item.dataset.type, sx: e.clientX, sy: e.clientY, id: e.pointerId, ghost: null, item };
@@ -100,7 +110,7 @@
       document.body.appendChild(g);
       drag.ghost = g;
       document.body.classList.add('dragging-shape');
-      if (window.innerWidth < 760) FD.app && FD.app.togglePanel('sidebar', false);
+      FD.app && FD.app.togglePanel('sidebar', false);
     }
     drag.ghost.style.transform = `translate(${e.clientX - drag.ghost.offsetWidth / 2}px, ${e.clientY - drag.ghost.offsetHeight / 2}px)`;
   }
@@ -120,7 +130,7 @@
     if (drag.ghost) FD.editor.dropShape(drag.type, e.clientX, e.clientY);
     else {
       FD.editor.addShape(drag.type);
-      if (window.innerWidth < 760) FD.app && FD.app.togglePanel('sidebar', false);
+      FD.app && FD.app.togglePanel('sidebar', false);
     }
     cleanup();
   }
