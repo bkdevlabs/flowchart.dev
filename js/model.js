@@ -15,7 +15,7 @@
   });
 
   const blankDoc = () => ({
-    version: 2,
+    version: FD.SCHEMA_VERSION,
     title: 'Untitled diagram',
     nodes: [],
     edges: [],
@@ -109,13 +109,68 @@
     store.undoStack.push(store.lastSnapshot);
     restore(store.redoStack.pop());
   };
+  store.dirty = () => !!store.doc && snapshot() !== store.lastSnapshot;
   store.canUndo = () => store.undoStack.length > 0;
   store.canRedo = () => store.redoStack.length > 0;
 
-  /* ---------- persistence ---------- */
-  store.save = FD.debounce(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store.doc)); } catch (e) { /* storage full or disabled */ }
-  }, 300);
+  /* ---------- persistence ----------
+   * Autosave goes to IndexedDB (hundreds of MB available, so pictures don't break it).
+   * localStorage (~5 MB) is only a fallback when IndexedDB is unavailable, and the old
+   * localStorage copy is migrated into IndexedDB on first load.
+   */
+  const IDB_NAME = 'flowchartdev', IDB_STORE = 'docs', IDB_KEY = 'current';
+  let dbPromise = null;
+  const openDB = () => {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+      let req;
+      try { req = indexedDB.open(IDB_NAME, 1); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB error'));
+      req.onblocked = () => reject(new Error('IndexedDB blocked'));
+    });
+    dbPromise.catch(() => {});
+    return dbPromise;
+  };
+  const idb = (mode, fn) => openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, mode);
+    const req = fn(tx.objectStore(IDB_STORE));
+    tx.oncomplete = () => resolve(req && req.result);
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction failed'));
+  }));
+  FD.storage = {
+    get: (key) => idb('readonly', (os) => os.get(key)),
+    set: (key, value) => idb('readwrite', (os) => os.put(value, key)),
+  };
+
+  store.saveState = 'saved';
+  const saveListeners = new Set();
+  store.onSave = (fn) => saveListeners.add(fn);
+  const setSaveState = (state, detail) => { store.saveState = state; saveListeners.forEach((fn) => fn(state, detail)); };
+
+  let saveSeq = 0;
+  const writeNow = async () => {
+    const seq = ++saveSeq;
+    const json = JSON.stringify(store.doc);
+    try {
+      await FD.storage.set(IDB_KEY, json);
+      if (seq === saveSeq) setSaveState('saved');
+    } catch (e) {
+      try {
+        localStorage.setItem(STORAGE_KEY, json);
+        if (seq === saveSeq) setSaveState('saved');
+      } catch (e2) {
+        const quota = /quota/i.test(String((e && e.name) || '') + String((e2 && e2.name) || ''));
+        if (seq === saveSeq) setSaveState('error', quota ? 'Browser storage is full — save a .json file to keep your work.' : 'Auto-save is unavailable in this browser — save a .json file to keep your work.');
+      }
+    }
+  };
+  const saveSoon = FD.debounce(writeNow, 300);
+  store.save = () => { setSaveState('saving'); saveSoon(); };
+  store.flush = () => writeNow();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && store.saveState === 'saving') writeNow(); });
 
   // every document that enters the editor goes through the strict sanitizer
   const normalize = (raw) => {
@@ -123,15 +178,16 @@
   };
 
   /** Replace the whole document (open file / new / restore). */
-  store.load = (raw, { keepHistory = false } = {}) => {
+  store.load = (raw, { keepHistory = false, persist = true } = {}) => {
     store.doc = normalize(raw);
     if (!keepHistory) { store.undoStack = []; store.redoStack = []; }
     store.lastSnapshot = snapshot();
-    store.save();
+    if (persist) store.save();
     store.emit('load');
   };
 
-  store.newDoc = () => store.load(blankDoc());
+  store.newDoc = (opts) => store.load(blankDoc(), opts);
+  store.blankDoc = blankDoc;
 
   /** Replace the diagram with an already-sanitized document as one undo step. */
   store.replaceDoc = (doc) => {
@@ -145,31 +201,20 @@
 
   store.exportJSON = () => JSON.stringify(store.doc, null, 2);
 
-  store.restore = () => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) { store.load(JSON.parse(saved)); return true; }
-    } catch (e) { /* corrupt storage: fall through to sample */ }
-    return false;
+  /** Load the autosaved diagram. Resolves true when one was found. */
+  store.restore = async () => {
+    let saved = null;
+    try { saved = await FD.storage.get(IDB_KEY); } catch (e) { /* no IndexedDB: try localStorage */ }
+    let legacy = null;
+    try { legacy = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+    const text = saved || legacy;
+    if (!text) return false;
+    try { store.load(FD.parseJSON(text)); } catch (e) { return false; } // corrupt storage
+    // migrate the old localStorage copy into IndexedDB to free the small quota
+    if (!saved && legacy) {
+      try { await FD.storage.set(IDB_KEY, legacy); localStorage.removeItem(STORAGE_KEY); } catch (e) { /* keep using localStorage */ }
+    }
+    return true;
   };
 
-  /** A small starter diagram shown on the very first visit. */
-  store.sample = () => {
-    const mk = (type, x, y, text, style) => store.makeNode(type, x, y, { text, style });
-    const start = mk('terminator', 200, 40, 'Start', { fill: '#dcfce7', stroke: '#16a34a' });
-    const input = mk('data', 200, 140, 'Read request');
-    const check = mk('decision', 200, 240, 'Is it valid?', { fill: '#fef9c3', stroke: '#ca8a04' });
-    const proc = mk('process', 200, 380, 'Process request');
-    const err = mk('process', 400, 255, 'Show error', { fill: '#fee2e2', stroke: '#dc2626' });
-    const end = mk('terminator', 200, 490, 'End', { fill: '#dcfce7', stroke: '#16a34a' });
-    const doc = blankDoc();
-    doc.title = 'My first flowchart';
-    doc.nodes = [start, input, check, proc, err, end];
-    const e = (a, b, label, sp, tp) => store.makeEdge({ node: a.id, port: sp || null }, { node: b.id, port: tp || null }, { label });
-    doc.edges = [
-      e(start, input), e(input, check), e(check, proc, 'Yes', 's', 'n'), e(check, err, 'No', 'e', 'w'),
-      e(err, input, '', 'n', 'e'), e(proc, end),
-    ];
-    store.load(doc);
-  };
 })();

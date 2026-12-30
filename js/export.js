@@ -46,7 +46,7 @@
 
   /** The (sub)diagram as JSON, embedded in PNG/SVG exports so they can be re-imported. */
   const diagramJSON = (part) => JSON.stringify({
-    version: 2, title: store.doc.title, settings: store.doc.settings, nodes: part.nodes, edges: part.edges,
+    version: FD.SCHEMA_VERSION, title: store.doc.title, settings: store.doc.settings, nodes: part.nodes, edges: part.edges,
   });
 
   const svgDataUri = (svg) => 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
