@@ -17,10 +17,68 @@
     imageBytes: 8 * 1024 * 1024,
   });
 
+  /** Current document schema. Bump it and add a step to MIGRATIONS whenever the format changes. */
+  const SCHEMA_VERSION = (FD.SCHEMA_VERSION = 3);
+  const MAX_DEPTH = 64;
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
   class ImportError extends Error {
     constructor(message, hint) { super(message); this.hint = hint; this.name = 'ImportError'; }
   }
   FD.ImportError = ImportError;
+
+  /**
+   * JSON.parse for untrusted text: rejects absurd nesting before parsing (so a crafted file
+   * can't exhaust the stack) and drops prototype-polluting keys from every object.
+   */
+  FD.parseJSON = (text, { maxDepth = MAX_DEPTH } = {}) => {
+    const src = String(text);
+    let depth = 0, inStr = false;
+    for (let i = 0; i < src.length; i++) {
+      const c = src.charCodeAt(i);
+      if (inStr) {
+        if (c === 92) i++; // backslash: skip escaped char
+        else if (c === 34) inStr = false;
+      } else if (c === 34) inStr = true;
+      else if (c === 123 || c === 91) { if (++depth > maxDepth) throw new ImportError('The JSON is nested too deeply to be a diagram.', `The limit is ${maxDepth} levels.`); }
+      else if (c === 125 || c === 93) depth--;
+    }
+    try {
+      return JSON.parse(src, (key, value) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
+    } catch (err) {
+      throw new ImportError('The JSON is not valid.', String(err.message || '').replace(/^JSON\.parse: /, ''));
+    }
+  };
+
+  /** Plain own-property copy that never touches prototypes. */
+  FD.safeCopy = (obj) => {
+    const out = {};
+    if (!obj || typeof obj !== 'object') return out;
+    for (const k of Object.keys(obj)) if (!FORBIDDEN_KEYS.has(k)) out[k] = obj[k];
+    return out;
+  };
+
+  /**
+   * Schema migrations. Each step receives a (shallow-copied) raw document of version N and
+   * returns it as version N + 1. Steps must be deterministic and must never throw for
+   * well-formed old files; the sanitizer validates the result afterwards.
+   */
+  const MIGRATIONS = (FD.MIGRATIONS = {
+    // v1 (the original flowchart.dev) and unversioned files: same node/edge shape, no settings
+    1: (d) => Object.assign(d, { settings: d.settings || {} }),
+    // v2 → v3: rotation and picture nodes were added; nothing to convert, defaults apply
+    2: (d) => d,
+  });
+
+  /** Bring a raw document up to SCHEMA_VERSION. Returns { raw, newer }. */
+  FD.migrateDoc = (input) => {
+    let d = FD.safeCopy(input);
+    let v = Number.isInteger(d.version) && d.version > 0 ? d.version : 1;
+    const newer = v > SCHEMA_VERSION;
+    while (v < SCHEMA_VERSION) { d = MIGRATIONS[v](d) || d; v++; }
+    d.version = SCHEMA_VERSION;
+    return { raw: d, newer };
+  };
 
   const NAMED = /^[a-z]{3,20}$/i;
   const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -87,14 +145,17 @@
     const warn = (what) => counts.set(what, (counts.get(what) || 0) + 1);
 
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ImportError('The file does not contain a diagram.');
+    const migrated = FD.migrateDoc(raw);
+    raw = migrated.raw;
     if (strict && !Array.isArray(raw.nodes)) throw new ImportError('This JSON is not a flowchart.dev diagram.', 'Expected a "nodes" list.');
+    if (strict && raw.edges !== undefined && !Array.isArray(raw.edges)) throw new ImportError('This JSON is not a flowchart.dev diagram.', '"edges" must be a list.');
     const rawNodes = Array.isArray(raw.nodes) ? raw.nodes : [];
     const rawEdges = Array.isArray(raw.edges) ? raw.edges : [];
     if (rawNodes.length > LIMITS.nodes) throw new ImportError(`The diagram has too many shapes (${rawNodes.length}).`, `The limit is ${LIMITS.nodes}.`);
     if (rawEdges.length > LIMITS.edges) throw new ImportError(`The diagram has too many connectors (${rawEdges.length}).`, `The limit is ${LIMITS.edges}.`);
 
     const doc = {
-      version: 2,
+      version: SCHEMA_VERSION,
       title: typeof raw.title === 'string' && raw.title.trim() ? cleanText(raw.title, LIMITS.title).replace(/\n/g, ' ') : 'Untitled diagram',
       nodes: [], edges: [],
       settings: { grid: true, snap: true, background: '#ffffff' },
@@ -157,6 +218,7 @@
     }
 
     const warnings = [];
+    if (migrated.newer) warnings.push('This diagram was made with a newer version of flowchart.dev; anything this version doesn\'t understand was left out.');
     if (counts.get('skipped shape')) warnings.push(`${counts.get('skipped shape')} invalid shape(s) were skipped.`);
     if (counts.get('skipped connector')) warnings.push(`${counts.get('skipped connector')} connector(s) with missing or invalid ends were skipped.`);
     if (counts.get('unknown shape type')) warnings.push(`${counts.get('unknown shape type')} shape(s) of an unknown type were drawn as rectangles.`);
