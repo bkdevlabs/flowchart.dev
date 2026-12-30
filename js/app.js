@@ -37,6 +37,7 @@
   const C = (app.commands = {
     new: { label: 'New diagram', run: newDiagram },
     open: { label: 'Open…', kbd: `${M}O`, run: () => FD.$('#fileInput').click() },
+    import: { label: 'Import…', kbd: `${M}I`, run: () => FD.importer.open() },
     save: { label: 'Save as file (.json)', kbd: `${M}S`, run: saveJSON },
     export: { label: 'Export image…', kbd: `${M}E`, run: () => FD.exporter.open('image') },
     embed: { label: 'Embed & code…', run: () => FD.exporter.open('embed') },
@@ -63,6 +64,9 @@
     sidebar: { label: 'Shape library', run: () => app.togglePanel('sidebar'), checked: () => isPanelOpen('sidebar') },
     format: { label: 'Format panel', run: () => app.togglePanel('format'), checked: () => isPanelOpen('format') },
 
+    rotateCW: { label: 'Rotate 90° clockwise', kbd: `${M}R`, run: () => ed.rotateBy(90), enabled: () => hasNodes(1) },
+    rotateCCW: { label: 'Rotate 90° counter-clockwise', kbd: FD.isMac ? '⇧⌘R' : 'Ctrl+Shift+R', run: () => ed.rotateBy(-90), enabled: () => hasNodes(1) },
+    rotateReset: { label: 'Reset rotation', run: () => ed.rotateBy(0, true), enabled: () => ed.selectedNodes().some((n) => FD.rotation(n)) },
     front: { label: 'Bring to front', kbd: `${M}]`, run: () => ed.bringToFront(), enabled: hasSel },
     back: { label: 'Send to back', kbd: `${M}[`, run: () => ed.sendToBack(), enabled: hasSel },
     alignLeft: { label: 'Align left', run: () => ed.align('left'), enabled: () => hasNodes(2) },
@@ -87,10 +91,10 @@
   };
 
   const MENUS = {
-    file: ['new', 'open', 'save', '-', 'export', 'embed', '-', 'png', 'jpg', 'svg'],
+    file: ['new', 'open', 'import', 'save', '-', 'export', 'embed', '-', 'png', 'jpg', 'svg'],
     edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'duplicate', 'delete', '-', 'selectAll', 'editText'],
     view: ['zoomIn', 'zoomOut', 'zoomReset', 'fit', '-', 'grid', 'snap', '-', 'sidebar', 'format'],
-    arrange: ['front', 'back', '-', 'alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', '-', 'distH', 'distV', '-', 'reverse'],
+    arrange: ['front', 'back', '-', 'rotateCW', 'rotateCCW', 'rotateReset', '-', 'alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', '-', 'distH', 'distV', '-', 'reverse'],
     help: ['shortcuts', 'about'],
   };
 
@@ -132,6 +136,7 @@
     if (!ed.sel.size) items = ['paste', 'selectAll', '-', 'fit', 'grid', 'snap'];
     else {
       items = ['editText', '-', 'cut', 'copy', 'paste', 'duplicate', 'delete', '-', 'front', 'back'];
+      if (nodes) items.push('-', 'rotateCW', 'rotateCCW');
       if (nodes > 1) items.push('-', 'alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom');
       if (edges) items.push('-', 'reverse');
     }
@@ -253,29 +258,12 @@
     FD.toast('Diagram saved as JSON');
   }
 
-  function openText(text, name) {
-    let data = null;
-    try {
-      if (/^\s*</.test(text)) {
-        // SVG exported by flowchart.dev carries the editable diagram in <metadata>
-        const m = text.match(/<metadata id="flowchartdev"[^>]*>([\s\S]*?)<\/metadata>/);
-        if (m) data = JSON.parse(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
-      } else data = JSON.parse(text);
-    } catch (e) { data = null; }
-    if (!data || !Array.isArray(data.nodes)) { FD.toast('That file is not a flowchart.dev diagram'); return; }
-    if (!data.title && name) data.title = name.replace(/\.(json|svg)$/i, '');
-    store.load(data);
-    ed.setSelection([]);
-    ed.fit();
-    syncTitle();
-    FD.toast('Diagram opened');
-  }
-
+  // File → Open and drag-and-drop both go through the importer's validation
+  FD.$('#fileInput').setAttribute('accept', FD.importer.ACCEPT);
   FD.$('#fileInput').addEventListener('change', (e) => {
     const f = e.target.files[0];
-    if (!f) return;
-    f.text().then((t) => openText(t, f.name));
     e.target.value = '';
+    if (f) FD.importer.openFile(f);
   });
 
   const wrap = FD.$('#canvasWrap');
@@ -286,7 +274,7 @@
     const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (!f) return;
     e.preventDefault();
-    f.text().then((t) => openText(t, f.name));
+    FD.importer.open({ file: f });
   });
 
   function reverseEdges() {
@@ -299,6 +287,7 @@
 
   /* ================= title & save state ================= */
   const titleEl = FD.$('#docTitle');
+  app.syncTitle = () => syncTitle();
   function syncTitle() {
     titleEl.value = store.doc.title;
     document.title = `${store.doc.title} — flowchart.dev`;
@@ -323,7 +312,7 @@
       ['Connect shapes', 'Drag from a blue dot or arrow'], ['Add connected shape', 'Click a blue arrow'],
       ['Undo / redo', `${M}Z / ${FD.isMac ? '⇧⌘Z' : 'Ctrl+Y'}`], ['Copy / cut / paste', `${M}C / ${M}X / ${M}V`], ['Duplicate', `${M}D`],
       ['Delete', 'Delete · Backspace'], ['Nudge', 'Arrow keys (⇧ for 10px)'], ['Keep proportions', '⇧ while resizing'],
-      ['Disable snapping', 'Alt while dragging'], ['Front / back', `${M}] / ${M}[`], ['Select all', `${M}A`],
+      ['Disable snapping', 'Alt while dragging'], ['Front / back', `${M}] / ${M}[`], ['Rotate 90°', `${M}R (⇧ counter-clockwise) · drag the round handle`], ['Import', `${M}I`], ['Select all', `${M}A`],
       ['Save file', `${M}S`], ['Open file', `${M}O`], ['Export', `${M}E`],
     ];
     FD.ui.modal('Keyboard shortcuts', `<table class="shortcuts">${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`);
@@ -350,7 +339,8 @@
     if (k === 'Escape') { app.closePopups(); ed.clearSelection(); return; }
 
     if (mod) {
-      const map = { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', a: 'selectAll', s: 'save', o: 'open', e: 'export', 0: 'zoomReset', '=': 'zoomIn', '+': 'zoomIn', '-': 'zoomOut', ']': 'front', '[': 'back' };
+      if (lower === 'r' && hasNodes(1)) { e.preventDefault(); app.run(e.shiftKey ? 'rotateCCW' : 'rotateCW'); return; }
+      const map = { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', i: 'import', c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', a: 'selectAll', s: 'save', o: 'open', e: 'export', 0: 'zoomReset', '=': 'zoomIn', '+': 'zoomIn', '-': 'zoomOut', ']': 'front', '[': 'back' };
       const cmd = map[lower];
       if (cmd) { e.preventDefault(); app.run(cmd); }
       return;

@@ -8,7 +8,7 @@
   const ex = (FD.exporter = {});
   const MAX_CANVAS = 16000;
 
-  const opts = { tab: 'image', format: 'png', scale: 2, background: 'page', padding: 20, selectionOnly: false, embedFormat: 'png' };
+  const opts = { tab: 'image', format: 'png', scale: 2, background: 'page', padding: 20, selectionOnly: false, embedFormat: 'png', includeData: true };
 
   /** Subset of the diagram to export. */
   function subset(selectionOnly) {
@@ -36,13 +36,18 @@
     const shadow = part.nodes.some((n) => n.style.shadow);
     let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">`;
     svg += `<title>${FD.esc(store.doc.title)}</title>`;
-    if (o.includeData) svg += `<metadata id="flowchartdev">${FD.esc(JSON.stringify(store.doc))}</metadata>`;
+    if (o.includeData && format === 'svg') svg += `<metadata id="flowchartdev">${FD.esc(diagramJSON(part))}</metadata>`;
     if (shadow) svg += `<defs>${FD.SHADOW_DEF}</defs>`;
     if (bg) svg += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${bg}"/>`;
     svg += FD.renderDiagram(part, { export: true, nodeMap, labelBg: bg || '#ffffff' });
     svg += '</svg>';
     return { svg, width: w, height: h, background: bg };
   };
+
+  /** The (sub)diagram as JSON, embedded in PNG/SVG exports so they can be re-imported. */
+  const diagramJSON = (part) => JSON.stringify({
+    version: 2, title: store.doc.title, settings: store.doc.settings, nodes: part.nodes, edges: part.edges,
+  });
 
   const svgDataUri = (svg) => 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
 
@@ -70,6 +75,10 @@
     if (!res) return null;
     if (format === 'svg') return { format, dataUrl: svgDataUri(res.svg), svg: res.svg, width: res.width, height: res.height, cssWidth: res.width, cssHeight: res.height };
     const r = await ex.raster(res, +o.scale || 1, format);
+    if (format === 'png' && o.includeData) {
+      const bytes = FD.png.embedDiagram(FD.dataUrlToBytes(r.dataUrl), diagramJSON(subset(o.selectionOnly)));
+      r.dataUrl = 'data:image/png;base64,' + FD.bytesToBase64(bytes);
+    }
     return { format, dataUrl: r.dataUrl, canvas: r.canvas, width: r.width, height: r.height, cssWidth: res.width, cssHeight: res.height };
   };
 
@@ -77,7 +86,7 @@
 
   ex.download = async (format = opts.format, o = opts) => {
     // downloaded SVGs keep the editable diagram so they can be re-opened
-    const out = await ex.build(Object.assign({}, o, { includeData: format === 'svg' && !o.selectionOnly }), format);
+    const out = await ex.build(Object.assign({ includeData: true }, o), format);
     if (!out) { FD.toast('Nothing to export — the canvas is empty'); return; }
     if (format === 'svg') FD.download(filename('svg'), out.svg, 'image/svg+xml');
     else {
@@ -123,6 +132,7 @@
           <div class="field"><label>Background</label>${segHTML('background', [['page', 'Page'], ['white', 'White'], ['transparent', 'None']], opts.background, format === 'jpg' ? ['transparent'] : [])}</div>
           <div class="field"><label>Padding</label><input type="number" min="0" max="200" data-opt="padding" value="${opts.padding}"></div>
           <label class="check"><input type="checkbox" data-opt="selectionOnly"${opts.selectionOnly ? ' checked' : ''}${hasSel ? '' : ' disabled'}> Selection only</label>
+          ${format !== 'jpg' ? `<label class="check" title="Lets you re-open this ${format.toUpperCase()} in flowchart.dev with File → Import"><input type="checkbox" data-opt="includeData"${opts.includeData ? ' checked' : ''}> Include editable diagram</label>` : ''}
           <div class="export-size" id="exportSize"></div>
           ${isEmbed ? '' : `<div class="export-actions">
             ${format !== 'jpg' ? `<button class="btn" data-do="copy">${FD.icon('copy', 16)} Copy</button>` : ''}

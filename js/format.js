@@ -130,6 +130,8 @@
           `${btn('align-top', '', 'alignTop', 'Align top')}${btn('align-middle', '', 'alignMiddle', 'Align middle')}${btn('align-bottom', '', 'alignBottom', 'Align bottom')}</div>`;
         if (nodes.length > 2) arrange += `<div class="btn-row">${btn('dist-h', 'Distribute', 'distH', 'Distribute horizontally')}${btn('dist-v', 'Distribute', 'distV', 'Distribute vertically')}</div>`;
       }
+      arrange += row('Rotate', `<input type="number" min="-360" max="360" step="1" data-geom="rotation" value="${FD.rotation(nd)}" aria-label="Rotation in degrees"><span class="unit">°</span>` +
+        btn('rot-ccw', '', 'rotateCcw', 'Rotate 90° counter-clockwise') + btn('rot-cw', '', 'rotateCw', `Rotate 90° clockwise (${FD.modKey}R)`));
       arrange += `<div class="btn-row">${btn('front', 'Front', 'front', 'Bring to front')}${btn('back', 'Back', 'back', 'Send to back')}</div>`;
       arrange += `<div class="btn-row">${btn('duplicate', 'Duplicate', 'duplicate')}${btn('delete', 'Delete', 'trash')}</div>`;
       html += section('Arrange', arrange);
@@ -159,7 +161,7 @@
     if (nodes.length !== 1) return;
     for (const inp of FD.$$('[data-geom]', root)) {
       if (inp === document.activeElement) continue;
-      inp.value = Math.round(nodes[0][inp.dataset.geom]);
+      inp.value = inp.dataset.geom === 'rotation' ? FD.rotation(nodes[0]) : Math.round(nodes[0][inp.dataset.geom]);
     }
   }
 
@@ -212,6 +214,7 @@
       const nd = ed.selectedNodes()[0];
       const v = parseFloat(t.value);
       if (!nd || !isFinite(v)) return;
+      if (t.dataset.geom === 'rotation') { ed.rotateBy(v, true); return; }
       nd[t.dataset.geom] = t.dataset.geom === 'w' || t.dataset.geom === 'h' ? Math.max(10, v) : v;
       ed.invalidate(true); store.commit();
       return;
@@ -240,6 +243,8 @@
   function action(a) {
     switch (a) {
       case 'front': ed.bringToFront(); break;
+      case 'rot-cw': ed.rotateBy(90); break;
+      case 'rot-ccw': ed.rotateBy(-90); break;
       case 'back': ed.sendToBack(); break;
       case 'duplicate': ed.duplicate(); break;
       case 'delete': ed.deleteSelection(); break;

@@ -340,6 +340,10 @@
         { d: L(w * 0.32, h * 0.72, w * 0.68, h * 0.72) + L(w * 0.32, h * 0.84, w * 0.68, h * 0.84), fill: 'none' }] },
   ];
 
+  // Pictures come from Import → "Insert as picture"; they are not offered in the library.
+  S.push({ id: 'image', cat: 'general', label: 'Picture', w: 200, h: 150, pos: 'below', aspect: true, hidden: true, text: '',
+    style: { fill: 'none', stroke: 'none' }, parts: () => [] });
+
   FD.SHAPES = {};
   for (const s of S) FD.SHAPES[s.id] = s;
 })();

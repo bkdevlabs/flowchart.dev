@@ -53,7 +53,7 @@
 
   function render() {
     const q = search.value.trim().toLowerCase();
-    const shapes = Object.values(FD.SHAPES);
+    const shapes = Object.values(FD.SHAPES).filter((s) => !s.hidden);
     if (q) {
       const hits = shapes.filter((s) => s.label.toLowerCase().includes(q) || s.id.toLowerCase().includes(q) ||
         FD.CATEGORIES.find((c) => c.id === s.cat).label.toLowerCase().includes(q));

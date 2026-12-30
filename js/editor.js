@@ -129,7 +129,8 @@
     for (let i = nodes.length - 1; i >= 0; i--) {
       const nd = nodes[i];
       if (exclude && exclude.has(nd.id)) continue;
-      if (FD.rectContains({ x: nd.x - 2, y: nd.y - 2, w: nd.w + 4, h: nd.h + 4 }, p)) return nd;
+      const lp = FD.toLocal(nd, p);
+      if (lp.x >= -2 && lp.y >= -2 && lp.x <= nd.w + 2 && lp.y <= nd.h + 2) return nd;
     }
     return null;
   };
@@ -170,7 +171,11 @@
     const handle = t.closest('[data-handle]');
     if (handle) {
       const node = ed.selectedNodes()[0];
-      ed.drag = { type: 'resize', handle: handle.dataset.handle, node, orig: { x: node.x, y: node.y, w: node.w, h: node.h }, start: p };
+      if (handle.dataset.handle === 'rot') {
+        ed.drag = { type: 'rotate', node, start: p, orig: FD.rotation(node), c: { x: node.x + node.w / 2, y: node.y + node.h / 2 } };
+        return;
+      }
+      ed.drag = { type: 'resize', handle: handle.dataset.handle, node, orig: { x: node.x, y: node.y, w: node.w, h: node.h, r: FD.rotation(node) }, start: p };
       return;
     }
     const endpoint = t.closest('[data-endpoint]');
@@ -238,13 +243,14 @@
     // shapes sitting inside a selected container travel with it
     for (const c of selNodes) {
       if (!FD.shapeDef(c.type).container) continue;
-      for (const nd of store.doc.nodes) if (nd !== c && FD.rectInside(nd, c)) add(nd);
+      const cb = FD.nodeAABB(c);
+      for (const nd of store.doc.nodes) if (nd !== c && FD.rectInside(FD.nodeAABB(nd), cb)) add(nd);
     }
     const freeEnds = [];
     for (const e of ed.selectedEdges()) {
       for (const end of ['source', 'target']) if (!e[end].node) freeEnds.push({ ref: e[end], x: e[end].x, y: e[end].y });
     }
-    const bbox = FD.rectUnion(selNodes.map((nd) => ({ x: nd.x, y: nd.y, w: nd.w, h: nd.h })));
+    const bbox = FD.rectUnion(selNodes.map(FD.nodeAABB));
     ed.drag = { type: 'move', start: p, moving, freeEnds, bbox, clickedId, collapseOnClick, moved: false, guides: [] };
   }
 
@@ -277,6 +283,7 @@
       }
       case 'move': doMove(d, p, e); break;
       case 'resize': doResize(d, p, e); break;
+      case 'rotate': doRotate(d, p, e); break;
       case 'quick':
         if (FD.dist(p, d.start) * ed.view.zoom > 6) {
           ed.drag = { type: 'connect', from: { node: d.node, port: d.side }, start: d.start, cur: p };
@@ -293,7 +300,7 @@
         const r = rectFrom(d.start, p);
         const ids = new Set(d.base);
         const nodeMap = store.nodeMap();
-        for (const nd of store.doc.nodes) if (FD.rectInside(nd, r)) ids.add(nd.id);
+        for (const nd of store.doc.nodes) if (FD.rectInside(FD.nodeAABB(nd), r)) ids.add(nd.id);
         for (const ed2 of store.doc.edges) {
           const g = FD.edgeGeometry(ed2, nodeMap);
           if (g && g.points.every((pt) => FD.rectContains(r, pt))) ids.add(ed2.id);
@@ -358,7 +365,8 @@
     let best = null;
     for (const nd of store.doc.nodes) {
       if (d.moving.has(nd.id)) continue;
-      const o = axis === 'x' ? [nd.x, nd.x + nd.w / 2, nd.x + nd.w] : [nd.y, nd.y + nd.h / 2, nd.y + nd.h];
+      const b = FD.nodeAABB(nd);
+      const o = axis === 'x' ? [b.x, b.x + b.w / 2, b.x + b.w] : [b.y, b.y + b.h / 2, b.y + b.h];
       for (let i = 0; i < 3; i++) {
         for (let j = 0; j < 3; j++) {
           const diff = o[j] - mine[i];
@@ -374,32 +382,64 @@
   function doResize(d, p, e) {
     const node = d.node, o = d.orig, h = d.handle;
     const def = FD.shapeDef(node.type);
-    const snapOn = store.doc.settings.snap && !e.altKey;
+    // grid snapping only makes sense for unrotated shapes
+    const snapOn = store.doc.settings.snap && !e.altKey && !o.r;
     const sn = (v) => (snapOn ? FD.snap(v, GRID) : v);
-    let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+    // pointer in the original shape's local frame (origin = original top-left)
+    const ref = { x: o.x, y: o.y, w: o.w, h: o.h, rotation: o.r };
+    const lp = FD.toLocal(ref, p);
+    const px = o.r ? lp.x : sn(p.x) - o.x, py = o.r ? lp.y : sn(p.y) - o.y;
+    let x1 = 0, y1 = 0, x2 = o.w, y2 = o.h;
     const MIN = 10;
-    if (h.includes('w')) x1 = Math.min(sn(p.x), x2 - MIN);
-    if (h.includes('e')) x2 = Math.max(sn(p.x), x1 + MIN);
-    if (h.includes('n')) y1 = Math.min(sn(p.y), y2 - MIN);
-    if (h.includes('s')) y2 = Math.max(sn(p.y), y1 + MIN);
+    if (h.includes('w')) x1 = Math.min(px, x2 - MIN);
+    if (h.includes('e')) x2 = Math.max(px, x1 + MIN);
+    if (h.includes('n')) y1 = Math.min(py, y2 - MIN);
+    if (h.includes('s')) y2 = Math.max(py, y1 + MIN);
     let w = x2 - x1, hh = y2 - y1;
     if (def.aspect || e.shiftKey) {
       const ratio = o.w / o.h;
       if (h.length === 2) {
-        const s = Math.max(w / o.w, hh / o.h);
-        w = o.w * s; hh = o.h * s;
+        const sc = Math.max(w / o.w, hh / o.h);
+        w = o.w * sc; hh = o.h * sc;
         if (h.includes('w')) x1 = x2 - w; else x2 = x1 + w;
         if (h.includes('n')) y1 = y2 - hh; else y2 = y1 + hh;
       } else if (h === 'e' || h === 'w') {
-        hh = w / ratio; y1 = o.y + o.h / 2 - hh / 2;
+        hh = w / ratio; y1 = o.h / 2 - hh / 2;
       } else {
-        w = hh * ratio; x1 = o.x + o.w / 2 - w / 2;
+        w = hh * ratio; x1 = o.w / 2 - w / 2;
       }
     }
-    node.x = x1; node.y = y1; node.w = Math.max(MIN, w); node.h = Math.max(MIN, hh);
+    w = Math.max(MIN, w); hh = Math.max(MIN, hh);
+    // new centre in the local frame -> world, so the opposite side stays put
+    const c = FD.toWorldPt(ref, { x: x1 + w / 2, y: y1 + hh / 2 });
+    node.x = c.x - w / 2; node.y = c.y - hh / 2; node.w = w; node.h = hh;
     ed.invalidate(true);
     ed.emitUI('move');
   }
+
+  function doRotate(d, p, e) {
+    const ang = (q) => (Math.atan2(q.y - d.c.y, q.x - d.c.x) * 180) / Math.PI;
+    let a = d.orig + ang(p) - ang(d.start);
+    if (e.shiftKey) a = Math.round(a / 15) * 15;
+    else {
+      const near = Math.round(a / 45) * 45;
+      if (Math.abs(a - near) < 4) a = near;
+    }
+    d.node.rotation = ((Math.round(a) % 360) + 360) % 360;
+    d.moved = true;
+    ed.invalidate(true);
+    ed.emitUI('move');
+  }
+
+  /** Rotate the selected shapes by a fixed amount (or to an absolute angle). */
+  ed.rotateBy = (deg, absolute) => {
+    const nodes = ed.selectedNodes();
+    if (!nodes.length) return;
+    for (const nd of nodes) nd.rotation = ((((absolute ? deg : FD.rotation(nd) + deg) % 360) + 360) % 360);
+    ed.invalidate(true);
+    store.commit();
+    ed.emitUI('move');
+  };
 
   /** Where a connection being dragged would land. */
   function connectTarget(p, excludeId) {
@@ -427,6 +467,7 @@
         if (!d.moved && e.pointerType === 'touch') detectDoubleTap(e);
         break;
       case 'resize':
+      case 'rotate':
         store.commit();
         break;
       case 'quick':
@@ -511,6 +552,7 @@
     const gap = 70;
     const b = FD.nodeBounds(src);
     const nd = store.makeNode(src.type, 0, 0, { w: src.w, h: src.h, style: FD.clone(src.style), text: FD.shapeDef(src.type).text || '' });
+    nd.rotation = FD.rotation(src);
     const P = FD.PORTS[side];
     const place = (k) => {
       if (P.dx) { nd.x = P.dx > 0 ? b.x + b.w + gap * k + (src.w + gap) * (k - 1) : src.x - gap * k - nd.w - (src.w + gap) * (k - 1); nd.y = src.y + (src.h - nd.h) / 2; }
@@ -542,10 +584,11 @@
 
     // selection outlines
     for (const nd of selNodes) {
-      out += `<rect x="${n(nd.x)}" y="${n(nd.y)}" width="${n(nd.w)}" height="${n(nd.h)}" fill="none" stroke="${ACCENT}" stroke-width="${n(1.5 * k)}" stroke-dasharray="${n(4 * k)} ${n(3 * k)}" pointer-events="none"/>`;
+      const r = FD.rotation(nd);
+      out += `<rect x="${n(nd.x)}" y="${n(nd.y)}" width="${n(nd.w)}" height="${n(nd.h)}"${r ? ` transform="rotate(${r} ${n(nd.x + nd.w / 2)} ${n(nd.y + nd.h / 2)})"` : ''} fill="none" stroke="${ACCENT}" stroke-width="${n(1.5 * k)}" stroke-dasharray="${n(4 * k)} ${n(3 * k)}" pointer-events="none"/>`;
     }
     if (selNodes.length > 1) {
-      const b = FD.rectUnion(selNodes);
+      const b = FD.rectUnion(selNodes.map(FD.nodeAABB));
       out += `<rect x="${n(b.x - 4 * k)}" y="${n(b.y - 4 * k)}" width="${n(b.w + 8 * k)}" height="${n(b.h + 8 * k)}" fill="none" stroke="${ACCENT}" stroke-opacity="0.5" stroke-width="${n(k)}" pointer-events="none"/>`;
     }
 
@@ -569,11 +612,29 @@
       const s = 8 * k;
       const H = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] };
       const tiny = single.w * ed.view.zoom < 30 || single.h * ed.view.zoom < 30;
+      const r = FD.rotation(single);
+      const CURSORS = ['ns', 'nesw', 'ew', 'nwse'];
       for (const [h, [fx, fy]] of Object.entries(H)) {
         if (tiny && h.length === 1) continue;
-        const cx = single.x + single.w * fx, cy = single.y + single.h * fy;
-        out += `<rect data-handle="${h}" x="${n(cx - s / 2)}" y="${n(cy - s / 2)}" width="${n(s)}" height="${n(s)}" rx="${n(1.5 * k)}" fill="#ffffff" stroke="${ACCENT}" stroke-width="${n(1.5 * k)}" style="cursor:${h}-resize"/>`;
+        const c = FD.toWorldPt(single, { x: single.w * fx, y: single.h * fy });
+        // pick the resize cursor that matches the handle's on-screen direction
+        const ang = (Math.atan2(fy - 0.5, fx - 0.5) * 180) / Math.PI + 90 + r;
+        const cur = CURSORS[((Math.round(ang / 45) % 4) + 4) % 4];
+        out += `<rect data-handle="${h}" x="${n(c.x - s / 2)}" y="${n(c.y - s / 2)}" width="${n(s)}" height="${n(s)}" rx="${n(1.5 * k)}"${r ? ` transform="rotate(${r} ${n(c.x)} ${n(c.y)})"` : ''} fill="#ffffff" stroke="${ACCENT}" stroke-width="${n(1.5 * k)}" style="cursor:${cur}-resize"/>`;
       }
+      // rotation handle above the top edge
+      const top = FD.toWorldPt(single, { x: single.w, y: 0 });
+      const rh = FD.toWorldPt(single, { x: single.w + 14 * k, y: -14 * k });
+      out += `<line x1="${n(top.x)}" y1="${n(top.y)}" x2="${n(rh.x)}" y2="${n(rh.y)}" stroke="${ACCENT}" stroke-width="${n(k)}" pointer-events="none"/>`;
+      out += `<circle data-handle="rot" cx="${n(rh.x)}" cy="${n(rh.y)}" r="${n(5.5 * k)}" fill="#ffffff" stroke="${ACCENT}" stroke-width="${n(1.5 * k)}" style="cursor:grab"><title>Rotate (Shift: 15° steps)</title></circle>`;
+    }
+    if (d && d.type === 'rotate') {
+      const nd = d.node;
+      const lbl = `${FD.rotation(nd)}°`;
+      const at = FD.toWorldPt(nd, { x: nd.w + 14 * k, y: -14 * k });
+      out += `<line x1="${n(d.c.x)}" y1="${n(d.c.y)}" x2="${n(at.x)}" y2="${n(at.y)}" stroke="${ACCENT}" stroke-width="${n(k)}" stroke-dasharray="${n(3 * k)} ${n(3 * k)}" pointer-events="none"/>`;
+      out += `<g pointer-events="none"><rect x="${n(at.x + 10 * k)}" y="${n(at.y - 20 * k)}" width="${n(40 * k)}" height="${n(18 * k)}" rx="${n(4 * k)}" fill="#0f172a"/>` +
+        `<text x="${n(at.x + 30 * k)}" y="${n(at.y - 7 * k)}" font-size="${n(11 * k)}" font-family="${FD.FONT}" fill="#ffffff" text-anchor="middle">${lbl}</text></g>`;
     }
 
     // connection points & quick-connect arrows
@@ -718,10 +779,12 @@
   function positionEditor() {
     const { id, isNode } = ed.editing;
     const z = ed.view.zoom;
-    let box;
+    let box, rot = 0, node = null;
     if (isNode) {
       const nd = store.node(id);
       if (!nd) return;
+      node = nd;
+      if (FD.shapeDef(nd.type).pos !== 'below') rot = FD.rotation(nd);
       const tb = FD.textBox(nd);
       box = { x: nd.x + tb.x, y: nd.y + tb.y, w: tb.w, h: Math.max(tb.h, nd.style.fontSize * 1.6) };
       if (FD.shapeDef(nd.type).rotateText) box = { x: nd.x + tb.x + tb.w / 2 - 80, y: nd.y + tb.y + tb.h / 2 - 15, w: 160, h: 30 };
@@ -733,9 +796,20 @@
       const m = FD.edgeLabelPoint(g);
       box = { x: m.x - 90, y: m.y - 16, w: 180, h: 32 };
     }
+    if (rot) {
+      // rotate the editor around the shape centre: with transform-origin o (in
+      // the editor's own pixels), placing it at view + z*centre - o lines it up
+      const cx = node.x + node.w / 2, cy = node.y + node.h / 2;
+      const ox = cx - box.x, oy = cy - box.y;
+      Object.assign(editorWrap.style, {
+        left: `${ed.view.x + cx * z - ox}px`, top: `${ed.view.y + cy * z - oy}px`,
+        width: `${box.w}px`, minHeight: `${box.h}px`, transformOrigin: `${ox}px ${oy}px`, transform: `scale(${z}) rotate(${rot}deg)`,
+      });
+      return;
+    }
     Object.assign(editorWrap.style, {
       left: `${ed.view.x + box.x * z}px`, top: `${ed.view.y + box.y * z}px`,
-      width: `${box.w}px`, minHeight: `${box.h}px`, transform: `scale(${z})`,
+      width: `${box.w}px`, minHeight: `${box.h}px`, transformOrigin: '0 0', transform: `scale(${z})`,
     });
   }
 
