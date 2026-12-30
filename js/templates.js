@@ -53,6 +53,7 @@
             : n.type === 'data' ? C.red : n.type === 'predefined' ? C.indigo : null;
           if (style) Object.assign(n.style, style);
         }
+        doc.mermaid = API_FLOW.trim() + '\n';
         return doc;
       },
     },
