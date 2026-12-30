@@ -184,6 +184,61 @@
   };
 
   /** Size containers (nodes with `_members`) around their members, innermost first. */
+  /**
+   * Lay out a whole diagram, containers included: each container's contents are laid out
+   * inside it, then the container moves as one block among its siblings, so nothing is
+   * pulled out of the group it was in. `edges` are { s, t } pairs of nodes.
+   */
+  FD.layoutNested = (all, edges, dir = 'TB') => {
+    const isBox = (n) => !!FD.shapeDef(n.type).container;
+    const boxes = all.filter(isBox);
+    const owner = new Map();
+    for (const n of all) {
+      const b = FD.nodeBounds(n), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      let best = null;
+      for (const c of boxes) {
+        if (c === n || cx <= c.x || cx >= c.x + c.w || cy <= c.y || cy >= c.y + c.h) continue;
+        if (isBox(n) && c.w * c.h <= n.w * n.h) continue;
+        if (!best || c.w * c.h < best.w * best.h) best = c;
+      }
+      owner.set(n, best);
+    }
+    const kidsOf = new Map([[null, []]]);
+    for (const c of boxes) kidsOf.set(c, []);
+    for (const n of all) kidsOf.get(owner.get(n)).push(n);
+    const moveTree = (n, dx, dy) => {
+      n.x = Math.round(n.x + dx); n.y = Math.round(n.y + dy);
+      if (kidsOf.has(n)) for (const k of kidsOf.get(n)) moveTree(k, dx, dy);
+    };
+    const block = (c) => {
+      const kids = kidsOf.get(c);
+      for (const k of kids) if (isBox(k)) block(k);
+      if (!kids.length) return;
+      const rep = (n) => { while (n && owner.get(n) !== c) n = owner.get(n); return n; };
+      const proxy = new Map(kids.map((k) => [k, { x: 0, y: 0, w: k.w, h: k.h, _pos: null }]));
+      const list = [], seen = new Set();
+      for (const e of edges) {
+        const a = rep(e.s), b = rep(e.t);
+        if (!a || !b || a === b) continue;
+        const key = all.indexOf(a) + ':' + all.indexOf(b);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({ s: proxy.get(a), t: proxy.get(b) });
+      }
+      FD.layoutGraph([...proxy.values()], list, dir);
+      for (const [k, p] of proxy) moveTree(k, p.x - k.x, p.y - k.y);
+      if (c) {
+        const b = FD.rectUnion(kids.map((k) => FD.nodeBounds(k)));
+        const pad = 24, head = c.text ? 30 : 0;
+        // the container itself is not part of its subtree's move; place it around its contents
+        c.x = Math.round(b.x - pad); c.y = Math.round(b.y - pad - head);
+        c.w = Math.round(b.w + pad * 2); c.h = Math.round(b.h + pad * 2 + head);
+      }
+    };
+    block(null);
+    return owner;
+  };
+
   FD.fitContainers = (containers) => {
     const depth = (c) => { let d = 0; for (const m of c._members) if (m._members) d = Math.max(d, depth(m) + 1); return d; };
     const sorted = containers.slice().sort((a, b) => depth(a) - depth(b));

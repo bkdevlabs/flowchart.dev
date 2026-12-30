@@ -539,7 +539,8 @@ body.dragging-shape, body.dragging-shape * { cursor: copy !important; }
   .brand-pill { max-width: calc(100% - 250px); }
 }
 @container stage (max-width: 600px) {
-  .zoom-pill { display: none; }
+  /* undo / redo stay reachable: they move under the title bar, clear of the dock */
+  .zoom-pill { top: 58px; bottom: auto; height: var(--pill-h, 36px); }
   .dock-item { width: 38px; height: 38px; }
   .dock-item[data-type="data"], .dock-item[data-type="database"] { display: none; }
   .ctxbar .ctx-size, .ctxbar [data-action="toggle-bold"], .ctxbar [data-action="duplicate"] { display: none; }

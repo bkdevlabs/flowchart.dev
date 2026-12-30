@@ -300,7 +300,7 @@
       </div>
       <span class="sep hide-sm" aria-hidden="true"></span>
       <button class="icon-btn" data-cmd="cycleTheme" id="themeBtn" data-tip="Theme" aria-label="Theme"></button>
-      <button class="icon-btn hide-sm" data-cmd="share" data-tip="Copy share link" aria-label="Copy share link">${FD.icon('share', 17)}</button>
+      <button class="icon-btn" data-cmd="share" data-tip="Copy share link" aria-label="Copy share link">${FD.icon('share', 17)}</button>
       <button class="btn primary sm" data-cmd="export" data-tip="Export PNG / SVG / embed" data-kbd="${M}E">${FD.icon('download', 15)}<span class="hide-sm">Export</span></button>`;
 
     $('#zoomPill').innerHTML = `
@@ -478,25 +478,24 @@
   }
 
   function autoLayout() {
-    const nodes = store.doc.nodes.filter((n) => !FD.shapeDef(n.type).container);
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    const edges = store.doc.edges.filter((e) => byId.has(e.source.node) && byId.has(e.target.node)).map((e) => ({ s: byId.get(e.source.node), t: byId.get(e.target.node) }));
-    const before = FD.diagramBounds({ nodes, edges: [] });
-    for (const n of nodes) n._pos = null;
+    const all = store.doc.nodes;
+    const plain = all.filter((n) => !FD.shapeDef(n.type).container);
+    const byId = new Map(all.map((n) => [n.id, n]));
+    const linked = store.doc.edges.filter((e) => byId.has(e.source.node) && byId.has(e.target.node));
+    const edges = linked.map((e) => ({ s: byId.get(e.source.node), t: byId.get(e.target.node) }));
+    const before = FD.diagramBounds({ nodes: all, edges: [] });
     let dx = 0, dy = 0;
     for (const e of edges) { dx += Math.abs(e.t.x - e.s.x); dy += Math.abs(e.t.y - e.s.y); }
     const dir = dx > dy * 1.3 ? 'LR' : 'TB';
-    FD.layoutGraph(nodes, edges, dir);
-    const after = FD.diagramBounds({ nodes, edges: [] });
-    for (const n of nodes) {
-      delete n._pos;
-      if (before && after) { n.x = Math.round(n.x + before.x - after.x); n.y = Math.round(n.y + before.y - after.y); }
-    }
-    for (const e of store.doc.edges) { if (e.source.node) e.source.port = null; if (e.target.node) e.target.port = null; }
-    FD.assignPorts(store.doc.edges.filter((e) => byId.has(e.source.node) && byId.has(e.target.node)).map((e) => ({ edge: e, s: byId.get(e.source.node), t: byId.get(e.target.node) })), dir);
+    // contents are laid out inside their container, and containers move with their contents
+    FD.layoutNested(all, edges, dir);
+    const after = FD.diagramBounds({ nodes: all, edges: [] });
+    if (before && after) for (const n of all) { n.x = Math.round(n.x + before.x - after.x); n.y = Math.round(n.y + before.y - after.y); }
+    for (const e of linked) { e.source.port = null; e.target.port = null; }
+    FD.assignPorts(linked.map((e) => ({ edge: e, s: byId.get(e.source.node), t: byId.get(e.target.node) })), dir);
     store.commit();
     ed.fit();
-    FD.toast(`Laid out ${nodes.length} shapes — undo with ${M}Z`);
+    FD.toast(`Laid out ${plain.length} shapes — undo with ${M}Z`);
   }
 
   async function shareLink() {
@@ -608,6 +607,9 @@
 
   /* ================= keyboard ================= */
   const isTyping = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  // Buttons, links and menu items handle Space / Enter / letters themselves (keyboard users)
+  const CONTROL = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"]';
+  const isControl = (t) => !!(t && t.closest && t.closest(CONTROL));
 
   document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
@@ -616,7 +618,8 @@
     if (mod && lower === 'k' && !document.querySelector('.modal-backdrop')) { e.preventDefault(); openPalette(); return; }
     if (document.querySelector('.modal-backdrop, .palette-backdrop')) return;
     if (mod && lower === 'j') { e.preventDefault(); app.run('toggleCode'); return; }
-    if (isTyping(e.target)) return;
+    if (isTyping(e.target) || e.defaultPrevented) return;
+    if (isControl(e.target) && !mod && k !== 'Escape' && k !== 'Delete' && k !== 'Backspace') return;
 
     if (k === ' ' && !mod) { if (!ed.spaceDown) { ed.spaceDown = true; stage.classList.add('space-pan'); } e.preventDefault(); return; }
     if (k === 'Escape') {
