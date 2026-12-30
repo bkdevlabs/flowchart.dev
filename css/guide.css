@@ -1,0 +1,46 @@
+/* flowchart.dev — guide pages: ordinary scrolling documents. Colours come from the variables in app.css. */
+html, body { height: auto; }
+body { overflow: auto; font-size: 16px; line-height: 1.65; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+.guide-open { white-space: nowrap; }
+.guide-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; padding-bottom: 20px; }
+.guide-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; text-decoration: none; }
+.guide-brand svg { color: var(--accent); }
+
+.guide h1 { margin: 40px 0 12px; font-size: clamp(30px, 5vw, 44px); line-height: 1.12; letter-spacing: -.025em; text-wrap: balance; }
+.guide .lead { max-width: 640px; margin: 0 0 32px; color: var(--text-2); font-size: 18px; }
+
+.converter { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cv-pane { display: flex; flex-direction: column; min-width: 0; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
+.converter.over .cv-pane:first-child { border-color: var(--accent); }
+.cv-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 500; }
+.cv-pane textarea { flex: 1; width: 100%; min-height: 320px; padding: 14px; border: 0; background: var(--field); font: 13px/1.55 var(--mono); resize: vertical; white-space: pre; }
+.cv-pane textarea:focus-visible { outline-offset: -2px; }
+.cv-preview { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 320px; padding: 12px; background: #fff; }
+.cv-preview svg { display: block; width: auto; max-width: 100%; height: auto; max-height: 420px; }
+.cv-wide { grid-column: 1 / -1; }
+.cv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 14px 0 0; }
+.cv-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cv-status { flex: 1 1 260px; margin: 0; color: var(--text-2); font-size: 14px; }
+.cv-status.err { color: var(--danger); }
+.guide .btn, .guide-open { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; font-size: 14px; text-decoration: none; }
+.guide .cv-bar .btn { height: 34px; padding: 0 12px; }
+
+.guide-text { max-width: 680px; padding: 24px 0 56px; }
+.guide-text h2 { margin: 40px 0 10px; font-size: 24px; line-height: 1.25; letter-spacing: -.015em; }
+.guide-text h3 { margin: 24px 0 4px; font-size: 16px; }
+.guide-text p, .guide-text ul, .guide-text ol { margin: 0 0 14px; }
+.guide-text li { margin-bottom: 6px; }
+.guide-text a, .guide-foot a { color: var(--accent-text); text-underline-offset: 3px; }
+.guide-text code { padding: 1px 5px; border-radius: 5px; background: var(--hover); font: 14px var(--mono); }
+.guide-text table { width: 100%; margin: 0 0 14px; border-collapse: collapse; font-size: 15px; }
+.guide-text th, .guide-text td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line-strong); text-align: left; vertical-align: top; }
+.guide-foot { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-top: 24px; padding-bottom: 40px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 14px; }
+
+@media (max-width: 760px) {
+  .converter { grid-template-columns: 1fr; }
+  .wrap { padding-left: 16px; padding-right: 16px; }
+  .guide-open { padding: 0 12px; }
+  .guide h1 { margin-top: 20px; }
+  .cv-pane textarea { min-height: 220px; font-size: 16px; }
+}

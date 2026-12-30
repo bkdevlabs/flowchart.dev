@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Same strict policy as the editor -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>JSON to flowchart: draw nodes and edges, free | flowchart.dev</title>
+  <meta name="description" content="Turn JSON with nodes and edges into a flowchart you can edit, then export it as PNG or SVG. Laid out automatically, free, and processed in your browser.">
+  <link rel="canonical" href="https://flowchart.dev/json-to-flowchart/">
+  <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+
+  <meta property="og:site_name" content="flowchart.dev">
+  <meta property="og:title" content="Draw a flowchart from JSON">
+  <meta property="og:description" content="Turn JSON with nodes and edges into a flowchart you can edit, then export it as PNG or SVG. Laid out automatically, free, and processed in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://flowchart.dev/json-to-flowchart/">
+  <meta property="og:image" content="https://flowchart.dev/assets/flowchartdev-share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="flowchart.dev">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="../css/app.css">
+  <link rel="stylesheet" href="../css/guide.css">
+  <script src="../js/theme.js"></script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Draw a flowchart from JSON", "url": "https://flowchart.dev/json-to-flowchart/", "description": "Turn JSON with nodes and edges into a flowchart you can edit, then export it as PNG or SVG. Laid out automatically, free, and processed in your browser.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any (web browser)", "isPartOf": {"@type": "WebSite", "name": "flowchart.dev", "url": "https://flowchart.dev/"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@type": "Organization", "name": "BKDevLabs", "url": "https://bkdevlabs.com/"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can it draw any JSON?", "acceptedAnswer": {"@type": "Answer", "text": "No. It needs something that describes connections. A settings file or an API response without nodes and edges has nothing to draw, and the page will say so."}}, {"@type": "Question", "name": "Can I set positions myself?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Give every node an x and a y and they're used as they are. Otherwise the layout is automatic."}}, {"@type": "Question", "name": "Is my JSON uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No. It's read by the page itself and never sent anywhere."}}]}]}</script>
+</head>
+<body>
+  <header class="guide-head wrap">
+    <a class="guide-brand" href="../"><svg width="24" height="15" viewBox="0 0 30 18" aria-hidden="true"><path d="M15 0 30 9 15 18 0 9Z" fill="currentColor"/></svg> flowchart.dev</a>
+    <a class="btn guide-open" href="../">Open the editor</a>
+  </header>
+
+  <main class="guide wrap">
+    <h1>Draw a flowchart from JSON</h1>
+    <p class="lead">Paste JSON with a list of nodes and a list of edges, and get a laid-out flowchart. It's handy when a script or an AI assistant can describe a process but can't draw it.</p>
+
+    <div class="converter" id="converter">
+      <section class="cv-pane"><div class="cv-bar"><label for="cvInput">JSON</label><button class="btn" type="button" id="cvChoose">Choose a file</button></div><textarea id="cvInput" spellcheck="false" autocapitalize="off" autocomplete="off">
+{
+  "title": "Support ticket",
+  "direction": "TB",
+  "nodes": [
+    { "id": "new", "label": "New ticket", "type": "start" },
+    { "id": "bug", "label": "Is it a bug?", "type": "decision" },
+    { "id": "log", "label": "Open an issue", "type": "process" },
+    { "id": "reply", "label": "Answer the question", "type": "process" },
+    { "id": "done", "label": "Close ticket", "type": "end" }
+  ],
+  "edges": [
+    { "from": "new", "to": "bug" },
+    { "from": "bug", "to": "log", "label": "yes" },
+    { "from": "bug", "to": "reply", "label": "no" },
+    { "from": "log", "to": "done" },
+    { "from": "reply", "to": "done" }
+  ]
+}</textarea></section>
+      <section class="cv-pane" aria-label="Preview"><div class="cv-bar">Preview</div><div class="cv-preview" id="cvPreview"></div></section>
+    </div>
+    <input type="file" id="cvFile" accept=".json,.txt" aria-label="JSON to convert" hidden>
+    <div class="cv-foot">
+      <p class="cv-status" id="cvStatus" role="status"></p>
+      <div class="cv-actions" id="cvActions"><button class="btn primary" type="button" data-cv="edit" disabled>Open in the editor</button><button class="btn" type="button" data-cv="png" disabled>Download PNG</button><button class="btn" type="button" data-cv="svg" disabled>Download SVG</button></div>
+    </div>
+    <noscript><p>The converter needs JavaScript, because all the work happens in your browser.</p></noscript>
+
+    <div class="guide-text">
+<h2>The format</h2>
+<p>Two lists are enough. Each node needs an <code>id</code> or a <code>label</code>, and each edge says where it starts and ends.</p>
+<table>
+  <tr><th>Field</th><th>Also accepted</th></tr>
+  <tr><td><code>nodes</code></td><td><code>vertices</code>, <code>steps</code>, <code>states</code>, <code>items</code></td></tr>
+  <tr><td><code>edges</code></td><td><code>links</code>, <code>connections</code>, <code>transitions</code></td></tr>
+  <tr><td><code>from</code> and <code>to</code></td><td><code>source</code> and <code>target</code></td></tr>
+  <tr><td><code>label</code></td><td><code>text</code>, <code>title</code>, <code>name</code></td></tr>
+  <tr><td><code>type</code></td><td>For example <code>start</code>, <code>end</code>, <code>process</code>, <code>decision</code>, <code>input</code>, <code>database</code>, <code>document</code></td></tr>
+  <tr><td><code>direction</code></td><td><code>TB</code> for top to bottom, <code>LR</code> for left to right</td></tr>
+</table>
+<p>If you leave <code>type</code> out, it's guessed from the label. "Start" becomes a rounded start shape, and anything ending in a question mark becomes a decision.</p>
+
+<h2>Getting JSON out of an AI assistant</h2>
+<p>Describe the process and ask for this shape of answer:</p>
+<p><em>"Reply with JSON only: a <code>nodes</code> list with <code>id</code>, <code>label</code> and <code>type</code> (start, end, process or decision), and an <code>edges</code> list with <code>from</code>, <code>to</code> and <code>label</code>."</em></p>
+<p>Then read the result against what you know. A tidy diagram of the wrong process is still wrong.</p>
+
+<h2>Questions</h2>
+<h3>Can it draw any JSON?</h3>
+<p>No. It needs something that describes connections. A settings file or an API response without nodes and edges has nothing to draw, and the page will say so.</p>
+<h3>Can I set positions myself?</h3>
+<p>Yes. Give every node an <code>x</code> and a <code>y</code> and they're used as they are. Otherwise the layout is automatic.</p>
+<h3>Is my JSON uploaded?</h3>
+<p>No. It's read by the page itself and never sent anywhere.</p>
+    </div>
+  </main>
+
+  <footer class="guide-foot wrap">
+    <a href="../">Editor</a><a href="../drawio-to-mermaid/">draw.io to Mermaid</a><a href="../mermaid-to-png/">Mermaid to PNG or SVG</a><a href="https://github.com/bkdevlabs/flowchart.dev">Source on GitHub</a><span>Made by <a href="https://bkdevlabs.com/">BKDevLabs</a></span>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="../js/util.js"></script>
+  <script src="../js/png.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/shapes.js"></script>
+  <script src="../js/render.js"></script>
+  <script src="../js/sanitize.js"></script>
+  <script src="../js/model.js"></script>
+  <script src="../js/layout.js"></script>
+  <script src="../js/mermaid.js"></script>
+  <script src="../js/drawio.js"></script>
+  <script src="../js/export.js"></script>
+  <script src="../js/import.js"></script>
+  <script src="../js/share.js"></script>
+  <script src="../js/convert.js"></script>
+</body>
+</html>

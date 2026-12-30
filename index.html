@@ -10,6 +10,7 @@
   <meta name="description" content="flowchart.dev turns Mermaid, JSON graphs and draw.io files into editable diagrams you can polish by hand and export to PNG, SVG or embed code. Free, no sign-up, runs entirely in your browser.">
   <meta name="keywords" content="flowchart, mermaid editor, diagram, diagrams as code, flowchart maker, graph json, draw.io import, svg, png, embed">
   <meta name="author" content="BKDevLabs">
+  <link rel="canonical" href="https://flowchart.dev/">
   <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
   <meta name="color-scheme" content="dark light">
@@ -19,12 +20,16 @@
   <meta property="og:description" content="Paste Mermaid or JSON, drag to polish, export PNG/SVG or embed code.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://flowchart.dev/">
-  <meta property="og:image" content="https://flowchart.dev/assets/flowchartdev-social.png">
+  <meta property="og:image" content="https://flowchart.dev/assets/flowchartdev-share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="flowchart.dev">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="flowchart.dev — Diagrams as code, polished on a canvas">
   <meta name="twitter:description" content="Paste Mermaid or JSON, drag to polish, export PNG/SVG or embed code.">
-  <meta name="twitter:image" content="https://flowchart.dev/assets/flowchartdev-social.png">
+  <meta name="twitter:image" content="https://flowchart.dev/assets/flowchartdev-share.jpg">
 
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "flowchart.dev", "url": "https://flowchart.dev/", "description": "Free flowchart maker that turns Mermaid, JSON graphs and draw.io files into diagrams you can edit by hand and export as PNG or SVG. Runs in the browser with no account.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@type": "Organization", "name": "BKDevLabs", "url": "https://bkdevlabs.com/"}}</script>
   <link rel="stylesheet" href="css/app.css">
   <script src="js/theme.js"></script>
 </head>
@@ -46,13 +51,15 @@
       <div class="text-editor-wrap" id="textEditorWrap" hidden><div class="text-editor" id="textEditor" spellcheck="false"></div></div>
 
       <div class="empty-state" id="emptyState">
-        <p class="empty-title">Diagrams as code, polished on a canvas.</p>
+        <h1 class="empty-title">Diagrams as code, polished on a canvas.</h1>
+        <p class="empty-about">A free flowchart maker that opens Mermaid, draw.io and JSON, and exports PNG or SVG. No account, and nothing is uploaded.</p>
         <div class="chips">
           <button class="chip" data-cmd="pasteCode"><span class="mono">&lt;/&gt;</span> Paste Mermaid / JSON</button>
           <button class="chip" data-cmd="tpl:api"><span class="chip-dot"></span> Try API flow template</button>
           <button class="chip" data-cmd="startBlank">Start blank</button>
         </div>
         <p class="empty-hint">Drag shapes from the dock · <kbd class="mono" data-kbd="mod">⌘</kbd><kbd class="mono">K</kbd> for everything else</p>
+        <nav class="empty-guides" aria-label="Converters"><a href="drawio-to-mermaid/">draw.io to Mermaid</a><a href="mermaid-to-png/">Mermaid to PNG or SVG</a><a href="json-to-flowchart/">JSON to flowchart</a></nav>
       </div>
 
       <!-- floating chrome -->
