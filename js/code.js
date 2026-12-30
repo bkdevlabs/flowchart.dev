@@ -2,6 +2,11 @@
  * The diagram as Mermaid or JSON, edited live: valid code is applied to the canvas
  * (one undo step per change, positions of existing shapes kept), canvas edits flow back
  * into the code whenever you're not in the middle of typing.
+ *
+ * Mermaid round trips are faithful: the drawer edits the code you wrote rather than
+ * regenerating it (ids, comments, style lines and formatting stay), and applying code only
+ * removes what you deleted from it — pictures and loose connectors, which Mermaid can't
+ * express, always stay on the canvas.
  */
 (function () {
   'use strict';
@@ -14,7 +19,7 @@
   const code = (FD.code = {});
   let el, ta, gutter, status, tabBtns;
   let state = { open: false, tab: 'mermaid', width: 420 };
-  let dirty = false, applying = false, idMap = new Map(), timer = 0, lastApplied = '';
+  let dirty = false, applying = false, timer = 0, lastApplied = '', notShown = { pictures: 0, edges: 0 };
 
   try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* ignore */ }
   state.tab = state.tab === 'json' ? 'json' : 'mermaid';
@@ -105,18 +110,43 @@
     if (!silent) persist();
   }
 
+  /**
+   * The diagram as Mermaid: the stored source with only the canvas changes patched in. The
+   * result and the ids given to new shapes are remembered as part of the current step.
+   */
+  code.mermaid = () => {
+    const doc = store.doc;
+    if (!doc.nodes.length && !doc.edges.length) { notShown = { pictures: 0, edges: 0 }; return ''; }
+    const r = FD.mermaid.sync(doc.mermaid || '', doc);
+    notShown = r.notShown;
+    const stale = r.code !== (doc.mermaid || '') || doc.nodes.some((n) => r.mids.has(n.id) && n.mid !== r.mids.get(n.id));
+    if (stale) {
+      store.amend((d) => {
+        d.mermaid = r.code;
+        for (const n of d.nodes) { const m = r.mids.get(n.id); if (m) n.mid = m; }
+      });
+    }
+    return r.code;
+  };
+
   /** Current diagram → code. */
   function generate() {
-    const doc = store.doc;
     if (state.tab === 'json') {
       const d = JSON.parse(store.exportJSON());
+      delete d.mermaid;
       for (const n of d.nodes) if (n.style && n.style.src) n.style.src = '@image:' + n.id; // keep pictures out of the text
       return JSON.stringify(d, null, 2);
     }
-    if (!doc.nodes.length && !doc.edges.length) { idMap = new Map(); return ''; }
-    const out = FD.mermaid.stringify(doc);
-    idMap = out.idMap;
-    return out.code;
+    return code.mermaid();
+  }
+
+  const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+  function canvasOnlyNote() {
+    if (state.tab === 'json') return '';
+    const bits = [];
+    if (notShown.pictures) bits.push(plural(notShown.pictures, 'picture'));
+    if (notShown.edges) bits.push(plural(notShown.edges, 'loose connector'));
+    return bits.length ? ` · ${bits.join(' and ')} stay${bits.length === 1 && (notShown.pictures + notShown.edges) === 1 ? 's' : ''} on the canvas only` : '';
   }
 
   function sync() {
@@ -130,7 +160,7 @@
     lastApplied = text;
     lines();
     const d = store.doc;
-    setStatus('ok', d.nodes.length || d.edges.length ? `In sync · ${d.nodes.length} shape${d.nodes.length === 1 ? '' : 's'}, ${d.edges.length} connector${d.edges.length === 1 ? '' : 's'}` : 'Empty canvas — type or paste code');
+    setStatus('ok', d.nodes.length || d.edges.length ? `In sync · ${plural(d.nodes.length, 'shape')}, ${plural(d.edges.length, 'connector')}${canvasOnlyNote()}` : 'Empty canvas — type or paste code');
   }
 
   /** Code → canvas. */
@@ -138,7 +168,7 @@
     const text = ta.value;
     if (text === lastApplied) { dirty = false; sync(); return; }
     if (!text.trim()) { setStatus('busy', state.tab === 'json' ? 'Type JSON to build the diagram' : 'Type Mermaid to build the diagram'); return; }
-    let doc, warnings = [], nextMap = null;
+    let doc, warnings = [], removed = null;
     try {
       if (state.tab === 'json') {
         const raw = FD.parseJSON(text);
@@ -149,9 +179,13 @@
           }
         }
         ({ doc, warnings } = FD.sanitizeDoc(raw));
+        if (store.doc.mermaid && !doc.mermaid) doc.mermaid = store.doc.mermaid;
       } else {
         const g = FD.mermaid.parse(text);
-        ({ doc, warnings, idMap: nextMap } = FD.mermaid.toDoc(g, { base: store.doc, idMap }));
+        let prev = null;
+        try { prev = lastApplied.trim() ? FD.mermaid.parse(lastApplied) : null; } catch (e) { prev = null; }
+        ({ doc, warnings, removed } = FD.mermaid.toDoc(g, { base: store.doc, prev: prev || { nodes: [], edges: [], groups: [] } }));
+        if (text.length <= FD.LIMITS.mermaid) doc.mermaid = text;
       }
     } catch (err) {
       const msg = err instanceof FD.ImportError ? err.message + (err.hint ? ' ' + err.hint : '') : String(err.message || err);
@@ -160,15 +194,20 @@
     }
     const wasEmpty = !store.doc.nodes.length;
     applying = true;
+    let ok;
     try {
-      store.replaceDoc(doc);
-      if (nextMap) idMap = nextMap;
-      lastApplied = text;
+      ok = store.replaceDoc(doc);
+      if (ok) lastApplied = text;
       dirty = document.activeElement === ta;
     } finally { applying = false; }
+    if (!ok) { setStatus('err', 'Not applied: the diagram would be too large.'); return; }
     if (wasEmpty) ed.fit();
     FD.app.syncTitle();
-    setStatus(warnings.length ? 'busy' : 'ok', warnings.length ? `Applied · ${warnings[0]}` : `Applied · ${doc.nodes.length} shape${doc.nodes.length === 1 ? '' : 's'}, ${doc.edges.length} connector${doc.edges.length === 1 ? '' : 's'}`);
+    if (state.tab === 'mermaid') notShown = FD.mermaid.sync(text, store.doc).notShown;
+    const gone = removed && (removed.nodes || removed.edges)
+      ? ` · removed ${[removed.nodes && plural(removed.nodes, 'shape'), removed.edges && plural(removed.edges, 'connector')].filter(Boolean).join(' and ')} (undo with ${FD.modKey}Z)` : '';
+    const summary = `${plural(doc.nodes.length, 'shape')}, ${plural(doc.edges.length, 'connector')}`;
+    setStatus(warnings.length || gone ? 'busy' : 'ok', `Applied · ${warnings.length ? warnings[0] : summary}${gone}${canvasOnlyNote()}`);
   }
 
   code.isOpen = () => !!el && !el.hidden;
