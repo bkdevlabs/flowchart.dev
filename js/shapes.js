@@ -344,6 +344,6 @@
   S.push({ id: 'image', cat: 'general', label: 'Picture', w: 200, h: 150, pos: 'below', aspect: true, hidden: true, text: '',
     style: { fill: 'none', stroke: 'none' }, parts: () => [] });
 
-  FD.SHAPES = {};
+  FD.SHAPES = Object.create(null);
   for (const s of S) FD.SHAPES[s.id] = s;
 })();

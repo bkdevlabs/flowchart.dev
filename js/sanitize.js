@@ -15,6 +15,7 @@
     coord: 1e6,
     size: 1e5,
     imageBytes: 8 * 1024 * 1024,
+    mermaid: 512 * 1024,
   });
 
   /** Current document schema. Bump it and add a step to MIGRATIONS whenever the format changes. */
@@ -75,7 +76,7 @@
     let d = FD.safeCopy(input);
     let v = Number.isInteger(d.version) && d.version > 0 ? d.version : 1;
     const newer = v > SCHEMA_VERSION;
-    while (v < SCHEMA_VERSION) { d = MIGRATIONS[v](d) || d; v++; }
+    while (v < SCHEMA_VERSION) { d = (Object.hasOwn(MIGRATIONS, v) ? MIGRATIONS[v](d) : null) || d; v++; }
     d.version = SCHEMA_VERSION;
     return { raw: d, newer };
   };
@@ -86,6 +87,10 @@
   const ID = /^[A-Za-z0-9_-]{1,64}$/;
   const IMAGE_URI = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
+  // Mermaid ids of shapes / links: letters, digits, _ and inner - or .
+  // (subgraph ids can be any word: `subgraph "**Two**"` has the id **Two**)
+  const MID = /^[^\s"'`<>()[\]{}|;:&]{1,64}$/u;
+  const isMid = (v) => typeof v === 'string' && MID.test(v);
   const isColor = (v) => typeof v === 'string' && (HEX.test(v) || FUNC.test(v) || NAMED.test(v));
   const num = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
 
@@ -140,7 +145,7 @@
    * Validate a flowchart.dev document. Returns { doc, warnings } or throws
    * ImportError when the data is not a diagram at all.
    */
-  FD.sanitizeDoc = (raw, { strict = true } = {}) => {
+  FD.sanitizeDoc = (raw, { strict = true, trusted = false } = {}) => {
     const counts = new Map();
     const warn = (what) => counts.set(what, (counts.get(what) || 0) + 1);
 
@@ -151,8 +156,10 @@
     if (strict && raw.edges !== undefined && !Array.isArray(raw.edges)) throw new ImportError('This JSON is not a flowchart.dev diagram.', '"edges" must be a list.');
     const rawNodes = Array.isArray(raw.nodes) ? raw.nodes : [];
     const rawEdges = Array.isArray(raw.edges) ? raw.edges : [];
-    if (rawNodes.length > LIMITS.nodes) throw new ImportError(`The diagram has too many shapes (${rawNodes.length}).`, `The limit is ${LIMITS.nodes}.`);
-    if (rawEdges.length > LIMITS.edges) throw new ImportError(`The diagram has too many connectors (${rawEdges.length}).`, `The limit is ${LIMITS.edges}.`);
+    // `trusted` (this browser's own autosave) skips the count limits: refusing to open the
+    // user's own diagram would be worse than a slow one.
+    if (!trusted && rawNodes.length > LIMITS.nodes) throw new ImportError(`The diagram has too many shapes (${rawNodes.length}).`, `The limit is ${LIMITS.nodes}.`);
+    if (!trusted && rawEdges.length > LIMITS.edges) throw new ImportError(`The diagram has too many connectors (${rawEdges.length}).`, `The limit is ${LIMITS.edges}.`);
 
     const doc = {
       version: SCHEMA_VERSION,
@@ -160,6 +167,8 @@
       nodes: [], edges: [],
       settings: { grid: true, snap: true, background: '#ffffff' },
     };
+    // The Mermaid code the diagram was last written as (kept so comments, ids and style lines survive).
+    if (typeof raw.mermaid === 'string' && raw.mermaid.length <= LIMITS.mermaid) doc.mermaid = cleanText(raw.mermaid, LIMITS.mermaid);
     const s = raw.settings;
     if (s && typeof s === 'object') {
       if (typeof s.grid === 'boolean') doc.settings.grid = s.grid;
@@ -173,7 +182,7 @@
       if (!n || typeof n !== 'object') { warn('skipped shape'); continue; }
       const x = +n.x, y = +n.y;
       if (!num(x, -LIMITS.coord, LIMITS.coord) || !num(y, -LIMITS.coord, LIMITS.coord)) { warn('skipped shape'); continue; }
-      const def = FD.SHAPES[n.type];
+      const def = Object.hasOwn(FD.SHAPES, n.type) ? FD.SHAPES[n.type] : null;
       if (!def) warn('unknown shape type');
       const d = def || FD.SHAPES.rect;
       let id = typeof n.id === 'string' || typeof n.id === 'number' ? String(n.id) : '';
@@ -189,6 +198,7 @@
         text: typeof n.text === 'string' ? cleanText(n.text, LIMITS.text) : '',
         style: cleanStyle(n.style, Object.assign({}, FD.DEFAULT_STYLE, d.style || {}), NODE_STYLE, warn),
       };
+      if (isMid(n.mid)) node.mid = n.mid;
       if (d.id === 'image' && !node.style.src) { warn('skipped shape'); continue; }
       doc.nodes.push(node);
     }
@@ -197,7 +207,7 @@
       if (!e || typeof e !== 'object') return null;
       if (e.node !== undefined && e.node !== null) {
         const id = idMap.get(String(e.node));
-        return id ? { node: id, port: FD.PORTS[e.port] ? e.port : null } : null;
+        return id ? { node: id, port: Object.hasOwn(FD.PORTS, e.port) ? e.port : null } : null;
       }
       const x = +e.x, y = +e.y;
       return num(x, -LIMITS.coord, LIMITS.coord) && num(y, -LIMITS.coord, LIMITS.coord) ? { x, y } : null;
@@ -210,11 +220,13 @@
       let id = typeof e.id === 'string' ? e.id : '';
       if (!ID.test(id) || used.has(id) || edgeIds.has(id)) id = FD.uid();
       edgeIds.add(id);
-      doc.edges.push({
+      const edge = {
         id, source, target,
         label: typeof e.label === 'string' ? cleanText(e.label, LIMITS.text) : '',
         style: cleanStyle(e.style, FD.DEFAULT_EDGE_STYLE, EDGE_STYLE, warn),
-      });
+      };
+      if (isMid(e.mid)) edge.mid = e.mid;
+      doc.edges.push(edge);
     }
 
     const warnings = [];

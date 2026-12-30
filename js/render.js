@@ -21,7 +21,7 @@
   FD.ARROWS = [
     { id: 'none', label: 'None' }, { id: 'arrow', label: 'Arrow' }, { id: 'open', label: 'Open' },
     { id: 'triangle', label: 'Hollow' }, { id: 'diamond', label: 'Diamond' },
-    { id: 'diamondOpen', label: 'Hollow diamond' }, { id: 'circle', label: 'Circle' },
+    { id: 'diamondOpen', label: 'Hollow diamond' }, { id: 'circle', label: 'Circle' }, { id: 'cross', label: 'Cross' },
   ];
 
   const dashArray = (dash, sw) =>
@@ -34,7 +34,7 @@
   };
 
   /* ---------------- nodes ---------------- */
-  FD.shapeDef = (type) => FD.SHAPES[type] || FD.SHAPES.rect;
+  FD.shapeDef = (type) => (FD.has(FD.SHAPES, type) && FD.SHAPES[type]) || FD.SHAPES.rect;
 
   /** The box in node-local coordinates that the label is laid out in. */
   /* ---------- rotation ---------- */
@@ -160,12 +160,12 @@
   };
 
   /* ---------------- connector geometry ---------------- */
-  const PORTS = {
+  const PORTS = FD.dict({
     n: { fx: 0.5, fy: 0, dx: 0, dy: -1 },
     e: { fx: 1, fy: 0.5, dx: 1, dy: 0 },
     s: { fx: 0.5, fy: 1, dx: 0, dy: 1 },
     w: { fx: 0, fy: 0.5, dx: -1, dy: 0 },
-  };
+  });
   FD.PORTS = PORTS;
 
   FD.portPoint = (node, port) => {
@@ -344,6 +344,11 @@
         const len = size * 1.5;
         return { svg: `<path d="M${tipS}L${at(len / 2, size * 0.42)}L${at(len, 0)}L${at(len / 2, -size * 0.42)}Z" fill="${type === 'diamond' ? color : '#ffffff'}" ${sw2}/>`, inset: len };
       }
+      case 'cross': {
+        const c = size * 0.42;
+        const mid = (side, back) => at(back, side);
+        return { svg: `<path d="M${mid(c, size * 0.5 + c)}L${mid(-c, size * 0.5 - c)}M${mid(-c, size * 0.5 + c)}L${mid(c, size * 0.5 - c)}" fill="none" ${sw2} stroke-linecap="round"/>`, inset: 0 };
+      }
       case 'circle': {
         const r = size * 0.38;
         return { svg: `<circle cx="${n(tip.x - u.x * r)}" cy="${n(tip.y - u.y * r)}" r="${n(r)}" fill="${color}" ${sw2}/>`, inset: r * 2 };
@@ -451,6 +456,14 @@
       if (g) out += FD.renderEdge(e, g, opts);
     }
     return out;
+  };
+
+  /** Throws if the diagram can't be drawn (checked before anything outside is opened). */
+  FD.checkRenderable = (doc) => {
+    const out = FD.renderDiagram(doc);
+    const b = FD.diagramBounds(doc);
+    if (typeof out !== 'string' || (doc.nodes.length && ![b.x, b.y, b.w, b.h].every(Number.isFinite))) throw new Error('Diagram could not be drawn');
+    return true;
   };
 
   /** Bounding box of everything in the diagram (or a subset). */

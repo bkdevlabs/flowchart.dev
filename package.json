@@ -3,9 +3,14 @@
   "private": true,
   "description": "Drag-and-drop flowchart & diagram builder. Static site, no build step, no runtime dependencies.",
   "scripts": {
-    "test": "node --test \"tests/*.test.js\""
+    "test": "node --test \"tests/*.test.js\"",
+    "test:browser": "node --test --test-concurrency=1 \"tests/browser/*.test.js\"",
+    "test:all": "npm test && npm run test:browser"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "mermaid": "^11.17.2"
   }
 }

@@ -67,7 +67,7 @@
     return (doc.body.textContent || '').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   }
 
-  const SHAPE_MAP = {
+  const SHAPE_MAP = FD.dict({
     ellipse: 'ellipse', rhombus: 'decision', triangle: 'triangle', text: 'text', label: 'rect', swimlane: 'laneV',
     cylinder: 'database', cylinder3: 'database', datastore: 'database', parallelogram: 'data', hexagon: 'hexagon',
     document: 'document', process: 'predefined', trapezoid: 'trapezoid', note: 'note', cloud: 'cloud', umlactor: 'actor',
@@ -82,9 +82,9 @@
     'mxgraph.flowchart.extract_or_measurement': 'extract', 'mxgraph.flowchart.collate': 'collate', 'mxgraph.flowchart.sort': 'sort',
     'mxgraph.flowchart.or': 'or', 'mxgraph.flowchart.summing_function': 'summing', 'mxgraph.flowchart.loop_limit': 'loopLimit',
     'mxgraph.flowchart.start_1': 'terminator', 'mxgraph.flowchart.start_2': 'circle',
-  };
-  const ARROW = { none: 'none', classic: 'arrow', classicThin: 'arrow', block: 'arrow', blockThin: 'arrow', open: 'open', openThin: 'open',
-    oval: 'circle', diamond: 'diamond', diamondThin: 'diamond', ERmandOne: 'arrow', ERmany: 'open' };
+  });
+  const ARROW = FD.dict({ none: 'none', classic: 'arrow', classicThin: 'arrow', block: 'arrow', blockThin: 'arrow', open: 'open', openThin: 'open',
+    oval: 'circle', diamond: 'diamond', diamondThin: 'diamond', ERmandOne: 'arrow', ERmany: 'open' });
 
   function mapShape(st, w, h) {
     const shape = (st.shape || st._shape || '').trim();

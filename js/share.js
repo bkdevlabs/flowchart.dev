@@ -52,6 +52,7 @@
     }
     const raw = FD.parseJSON(new TextDecoder().decode(bytes));
     const { doc, warnings } = FD.sanitizeDoc(raw);
+    try { FD.checkRenderable(doc); } catch (e) { throw new ImportError('This share link contains a diagram that can\'t be drawn.'); }
     return { kind: 'diagram', doc, warnings, source: 'share link' };
   }
 
