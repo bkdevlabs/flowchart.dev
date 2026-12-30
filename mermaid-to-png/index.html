@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Same strict policy as the editor -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Mermaid to PNG or SVG converter, free | flowchart.dev</title>
+  <meta name="description" content="Turn Mermaid flowchart code into a PNG or SVG image. Paste the code, check the preview and download. Free, no account, no watermark, runs in your browser.">
+  <link rel="canonical" href="https://flowchart.dev/mermaid-to-png/">
+  <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+
+  <meta property="og:site_name" content="flowchart.dev">
+  <meta property="og:title" content="Turn Mermaid into a PNG or SVG">
+  <meta property="og:description" content="Turn Mermaid flowchart code into a PNG or SVG image. Paste the code, check the preview and download. Free, no account, no watermark, runs in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://flowchart.dev/mermaid-to-png/">
+  <meta property="og:image" content="https://flowchart.dev/assets/flowchartdev-share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="flowchart.dev">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="../css/app.css">
+  <link rel="stylesheet" href="../css/guide.css">
+  <script src="../js/theme.js"></script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Turn Mermaid into a PNG or SVG", "url": "https://flowchart.dev/mermaid-to-png/", "description": "Turn Mermaid flowchart code into a PNG or SVG image. Paste the code, check the preview and download. Free, no account, no watermark, runs in your browser.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any (web browser)", "isPartOf": {"@type": "WebSite", "name": "flowchart.dev", "url": "https://flowchart.dev/"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@type": "Organization", "name": "BKDevLabs", "url": "https://bkdevlabs.com/"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Which Mermaid diagrams work?", "acceptedAnswer": {"@type": "Answer", "text": "Flowcharts, which start with flowchart or graph. Sequence, class, Gantt and other Mermaid diagram types aren't supported, and the page tells you if you paste one."}}, {"@type": "Question", "name": "Will it look the same as on GitHub?", "acceptedAnswer": {"@type": "Answer", "text": "The content will, but not the styling. flowchart.dev draws the diagram itself, so spacing and colours differ from Mermaid's own themes. Colours set with style or classDef aren't applied."}}, {"@type": "Question", "name": "Can I get a transparent background?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Choose Edit it first, then pick a transparent background in the export window."}}, {"@type": "Question", "name": "Is there a watermark or a size limit?", "acceptedAnswer": {"@type": "Answer", "text": "There's no watermark. Very large diagrams are scaled down to fit what browsers can draw."}}]}]}</script>
+</head>
+<body>
+  <header class="guide-head wrap">
+    <a class="guide-brand" href="../"><svg width="24" height="15" viewBox="0 0 30 18" aria-hidden="true"><path d="M15 0 30 9 15 18 0 9Z" fill="currentColor"/></svg> flowchart.dev</a>
+    <a class="btn guide-open" href="../">Open the editor</a>
+  </header>
+
+  <main class="guide wrap">
+    <h1>Turn Mermaid into a PNG or SVG</h1>
+    <p class="lead">Paste a Mermaid flowchart and download it as an image. There's no watermark, and the code stays in your browser.</p>
+
+    <div class="converter" id="converter">
+      <section class="cv-pane"><div class="cv-bar"><label for="cvInput">Mermaid</label><button class="btn" type="button" id="cvChoose">Choose a file</button></div><textarea id="cvInput" spellcheck="false" autocapitalize="off" autocomplete="off">
+flowchart TD
+  push([Push to main]) --&gt; tests{Tests pass?}
+  tests --&gt;|yes| build[Build]
+  tests --&gt;|no| tell[Tell the author]
+  build --&gt; stage[Deploy to staging]
+  stage --&gt; live([Deploy to production])
+</textarea></section>
+      <section class="cv-pane" aria-label="Preview"><div class="cv-bar">Preview</div><div class="cv-preview" id="cvPreview"></div></section>
+    </div>
+    <input type="file" id="cvFile" accept=".mmd,.mermaid,.txt,.md" aria-label="Mermaid to convert" hidden>
+    <div class="cv-foot">
+      <p class="cv-status" id="cvStatus" role="status"></p>
+      <div class="cv-actions" id="cvActions"><button class="btn primary" type="button" data-cv="png" disabled>Download PNG</button><button class="btn" type="button" data-cv="svg" disabled>Download SVG</button><button class="btn" type="button" data-cv="edit" disabled>Edit it first</button></div>
+    </div>
+    <noscript><p>The converter needs JavaScript, because all the work happens in your browser.</p></noscript>
+
+    <div class="guide-text">
+<h2>PNG or SVG?</h2>
+<p><strong>Choose SVG</strong> for websites and documentation. It stays sharp at any size and the file is usually small.</p>
+<p><strong>Choose PNG</strong> for slides, chat, tickets and anything that refuses SVG. The download here is twice the diagram's size, so it looks crisp on high-resolution screens. The editor can export up to four times.</p>
+
+<h2>Move things around before you export</h2>
+<p>Automatic layout gets most flowcharts right and then puts one box somewhere odd. <em>Edit it first</em> opens the same diagram on a canvas, where you can drag shapes, change colours and fix the odd box by hand.</p>
+
+<h2>The image remembers the diagram</h2>
+<p>Images you download here carry the diagram inside the file. Drop the PNG or SVG onto the <a href="../">flowchart.dev</a> canvas later and it opens as shapes you can edit, even if you've lost the Mermaid code. Some chat apps and websites strip that data when they compress images, so keep the original file.</p>
+
+<h2>Do you need an image at all?</h2>
+<p>If it's going into a README on GitHub or GitLab, you can paste the Mermaid code directly and they'll draw it. An image makes sense everywhere else.</p>
+
+<h2>Questions</h2>
+<h3>Which Mermaid diagrams work?</h3>
+<p>Flowcharts, which start with <code>flowchart</code> or <code>graph</code>. Sequence, class, Gantt and other Mermaid diagram types aren't supported, and the page tells you if you paste one.</p>
+<h3>Will it look the same as on GitHub?</h3>
+<p>The content will, but not the styling. flowchart.dev draws the diagram itself, so spacing and colours differ from Mermaid's own themes. Colours set with <code>style</code> or <code>classDef</code> aren't applied.</p>
+<h3>Can I get a transparent background?</h3>
+<p>Yes. Choose <em>Edit it first</em>, then pick a transparent background in the export window.</p>
+<h3>Is there a watermark or a size limit?</h3>
+<p>There's no watermark. Very large diagrams are scaled down to fit what browsers can draw.</p>
+    </div>
+  </main>
+
+  <footer class="guide-foot wrap">
+    <a href="../">Editor</a><a href="../drawio-to-mermaid/">draw.io to Mermaid</a><a href="../json-to-flowchart/">JSON to flowchart</a><a href="https://github.com/bkdevlabs/flowchart.dev">Source on GitHub</a><span>Made by <a href="https://bkdevlabs.com/">BKDevLabs</a></span>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="../js/util.js"></script>
+  <script src="../js/png.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/shapes.js"></script>
+  <script src="../js/render.js"></script>
+  <script src="../js/sanitize.js"></script>
+  <script src="../js/model.js"></script>
+  <script src="../js/layout.js"></script>
+  <script src="../js/mermaid.js"></script>
+  <script src="../js/drawio.js"></script>
+  <script src="../js/export.js"></script>
+  <script src="../js/import.js"></script>
+  <script src="../js/share.js"></script>
+  <script src="../js/convert.js"></script>
+</body>
+</html>

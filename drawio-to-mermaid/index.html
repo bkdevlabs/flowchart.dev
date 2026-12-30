@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Same strict policy as the editor -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>draw.io to Mermaid converter, free and in your browser | flowchart.dev</title>
+  <meta name="description" content="Convert a draw.io or diagrams.net file to Mermaid flowchart code. Paste the XML or drop a .drawio file. Free, no account, and the file never leaves your browser.">
+  <link rel="canonical" href="https://flowchart.dev/drawio-to-mermaid/">
+  <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+
+  <meta property="og:site_name" content="flowchart.dev">
+  <meta property="og:title" content="Convert draw.io to Mermaid">
+  <meta property="og:description" content="Convert a draw.io or diagrams.net file to Mermaid flowchart code. Paste the XML or drop a .drawio file. Free, no account, and the file never leaves your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://flowchart.dev/drawio-to-mermaid/">
+  <meta property="og:image" content="https://flowchart.dev/assets/flowchartdev-share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="flowchart.dev">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="../css/app.css">
+  <link rel="stylesheet" href="../css/guide.css">
+  <script src="../js/theme.js"></script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "name": "Convert draw.io to Mermaid", "url": "https://flowchart.dev/drawio-to-mermaid/", "description": "Convert a draw.io or diagrams.net file to Mermaid flowchart code. Paste the XML or drop a .drawio file. Free, no account, and the file never leaves your browser.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any (web browser)", "isPartOf": {"@type": "WebSite", "name": "flowchart.dev", "url": "https://flowchart.dev/"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@type": "Organization", "name": "BKDevLabs", "url": "https://bkdevlabs.com/"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does it work with diagrams.net files?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. draw.io and diagrams.net are the same app and save the same format. Both .drawio and .xml files work, compressed or not."}}, {"@type": "Question", "name": "Is my diagram uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No. The file is read by the page itself. There's no server to send it to."}}, {"@type": "Question", "name": "Can I convert Mermaid back to draw.io?", "acceptedAnswer": {"@type": "Answer", "text": "Not with flowchart.dev. draw.io can do that itself: look for Mermaid in its insert menu."}}, {"@type": "Question", "name": "What about files with several pages?", "acceptedAnswer": {"@type": "Answer", "text": "Only the first page is converted. To convert another one, move it to the front in draw.io and save."}}]}]}</script>
+</head>
+<body>
+  <header class="guide-head wrap">
+    <a class="guide-brand" href="../"><svg width="24" height="15" viewBox="0 0 30 18" aria-hidden="true"><path d="M15 0 30 9 15 18 0 9Z" fill="currentColor"/></svg> flowchart.dev</a>
+    <a class="btn guide-open" href="../">Open the editor</a>
+  </header>
+
+  <main class="guide wrap">
+    <h1>Convert draw.io to Mermaid</h1>
+    <p class="lead">Drop in a <code>.drawio</code> file and get Mermaid flowchart code you can paste into a README. The conversion runs in your browser, so the file isn't uploaded.</p>
+
+    <div class="converter" id="converter">
+      <section class="cv-pane"><div class="cv-bar"><label for="cvInput">draw.io file</label><button class="btn" type="button" id="cvChoose">Choose a file</button></div><textarea id="cvInput" spellcheck="false" autocapitalize="off" autocomplete="off">
+&lt;mxfile&gt;
+  &lt;diagram name="Password reset"&gt;
+    &lt;mxGraphModel&gt;
+      &lt;root&gt;
+        &lt;mxCell id="0"/&gt;
+        &lt;mxCell id="1" parent="0"/&gt;
+        &lt;mxCell id="ask" value="Reset requested" style="ellipse;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"&gt;&lt;mxGeometry x="140" y="20" width="160" height="60" as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="known" value="Known email?" style="rhombus;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"&gt;&lt;mxGeometry x="140" y="130" width="160" height="90" as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="mail" value="Send a reset link" style="rounded=1;whiteSpace=wrap;" vertex="1" parent="1"&gt;&lt;mxGeometry x="20" y="280" width="160" height="60" as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="quiet" value="Do nothing" style="rounded=1;whiteSpace=wrap;" vertex="1" parent="1"&gt;&lt;mxGeometry x="260" y="280" width="160" height="60" as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="page" value="Show the same message either way" style="rounded=0;whiteSpace=wrap;" vertex="1" parent="1"&gt;&lt;mxGeometry x="120" y="400" width="200" height="60" as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="e1" edge="1" parent="1" source="ask" target="known"&gt;&lt;mxGeometry as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="e2" value="yes" edge="1" parent="1" source="known" target="mail"&gt;&lt;mxGeometry as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="e3" value="no" edge="1" parent="1" source="known" target="quiet"&gt;&lt;mxGeometry as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="e4" edge="1" parent="1" source="mail" target="page"&gt;&lt;mxGeometry as="geometry"/&gt;&lt;/mxCell&gt;
+        &lt;mxCell id="e5" edge="1" parent="1" source="quiet" target="page"&gt;&lt;mxGeometry as="geometry"/&gt;&lt;/mxCell&gt;
+      &lt;/root&gt;
+    &lt;/mxGraphModel&gt;
+  &lt;/diagram&gt;
+&lt;/mxfile&gt;</textarea></section>
+      <section class="cv-pane"><label class="cv-bar" for="cvOutput">Mermaid</label><textarea id="cvOutput" readonly spellcheck="false"></textarea></section>
+      <section class="cv-pane cv-wide" aria-label="Preview"><div class="cv-bar">Preview</div><div class="cv-preview" id="cvPreview"></div></section>
+    </div>
+    <input type="file" id="cvFile" accept=".drawio,.xml" aria-label="draw.io file to convert" hidden>
+    <div class="cv-foot">
+      <p class="cv-status" id="cvStatus" role="status"></p>
+      <div class="cv-actions" id="cvActions"><button class="btn primary" type="button" data-cv="copy" disabled>Copy Mermaid</button><button class="btn" type="button" data-cv="edit" disabled>Open in the editor</button></div>
+    </div>
+    <noscript><p>The converter needs JavaScript, because all the work happens in your browser.</p></noscript>
+
+    <div class="guide-text">
+<h2>How to convert a file</h2>
+<ol>
+  <li>Choose your <code>.drawio</code> file above, drop it on the converter, or paste its XML.</li>
+  <li>Check the preview. It shows which shapes and arrows were understood.</li>
+  <li>Copy the Mermaid code, or open the diagram in the editor to tidy it first.</li>
+</ol>
+
+<h2>What carries over, and what doesn't</h2>
+<p>draw.io stores a drawing. Mermaid stores a list of shapes and how they connect, then decides the layout for itself. So the meaning of a flowchart survives the trip, but its exact look doesn't.</p>
+<table>
+  <tr><th>In draw.io</th><th>In the Mermaid code</th></tr>
+  <tr><td>Shapes and their text</td><td>Kept. Common flowchart shapes keep their type: a rhombus becomes a decision, a cylinder a database.</td></tr>
+  <tr><td>Arrows and their labels</td><td>Kept, when both ends are attached to a shape.</td></tr>
+  <tr><td>Positions and sizes</td><td>Dropped. Mermaid lays the diagram out again.</td></tr>
+  <tr><td>Colours and fonts</td><td>Dropped from the code. They're still there if you open the diagram in the editor.</td></tr>
+  <tr><td>Pictures</td><td>Left out.</td></tr>
+</table>
+<p>The most common surprise is a missing arrow. In draw.io it's easy to leave an arrow end near a shape instead of attached to it. The converter tells you when it had to leave one out. Attach it in draw.io and try again.</p>
+
+<h2>Why move a diagram to Mermaid?</h2>
+<p>Mermaid is text, so it can live next to the code it describes. A change shows up in a pull request as a line, not as a new image. GitHub and GitLab both draw it for you when you put it in a Markdown file:</p>
+<p><code>```mermaid</code> on the line before the code, and <code>```</code> on the line after.</p>
+<p>Keep draw.io for diagrams where placement matters, like a floor plan or a detailed network map. Mermaid is a better fit for flowcharts that keep changing.</p>
+
+<h2>Questions</h2>
+<h3>Does it work with diagrams.net files?</h3>
+<p>Yes. draw.io and diagrams.net are the same app and save the same format. Both <code>.drawio</code> and <code>.xml</code> files work, compressed or not.</p>
+<h3>Is my diagram uploaded?</h3>
+<p>No. The file is read by the page itself. There's no server to send it to.</p>
+<h3>Can I convert Mermaid back to draw.io?</h3>
+<p>Not with flowchart.dev. draw.io can do that itself: look for Mermaid in its insert menu.</p>
+<h3>What about files with several pages?</h3>
+<p>Only the first page is converted. To convert another one, move it to the front in draw.io and save.</p>
+    </div>
+  </main>
+
+  <footer class="guide-foot wrap">
+    <a href="../">Editor</a><a href="../mermaid-to-png/">Mermaid to PNG or SVG</a><a href="../json-to-flowchart/">JSON to flowchart</a><a href="https://github.com/bkdevlabs/flowchart.dev">Source on GitHub</a><span>Made by <a href="https://bkdevlabs.com/">BKDevLabs</a></span>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="../js/util.js"></script>
+  <script src="../js/png.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/shapes.js"></script>
+  <script src="../js/render.js"></script>
+  <script src="../js/sanitize.js"></script>
+  <script src="../js/model.js"></script>
+  <script src="../js/layout.js"></script>
+  <script src="../js/mermaid.js"></script>
+  <script src="../js/drawio.js"></script>
+  <script src="../js/export.js"></script>
+  <script src="../js/import.js"></script>
+  <script src="../js/share.js"></script>
+  <script src="../js/convert.js"></script>
+</body>
+</html>

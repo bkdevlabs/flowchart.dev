@@ -82,6 +82,10 @@ The code drawer (<kbd>Ctrl/⌘ J</kbd>) shows the diagram as Mermaid and keeps i
 - Documents carry a schema `version`. When the format changes, a migration step brings old files up to date, and files from a newer version open with a warning.
 - ⌘K → **Save** downloads a `.json` file. **Open** / **Import** (or dropping a file on the canvas) loads it back.
 
+## Converter pages
+
+Three standalone pages explain a common conversion and do it in place: [draw.io to Mermaid](https://flowchart.dev/drawio-to-mermaid/), [Mermaid to PNG or SVG](https://flowchart.dev/mermaid-to-png/) and [JSON to flowchart](https://flowchart.dev/json-to-flowchart/). They run the editor's own importer and exporter through `js/convert.js`, open the result in the editor with a share link, and never write to the visitor's saved diagram.
+
 ## Security
 
 flowchart.dev opens files and links from strangers, so every input is treated as hostile:
@@ -146,6 +150,7 @@ npm run test:browser
 - **Mermaid compatibility**: all 112 flowchart examples from Mermaid's documentation (`tests/fixtures/mermaid-docs.json`) go through both flowchart.dev's parser and the real Mermaid, which must agree on nodes, labels, links and subgraphs. Code flowchart.dev writes, fresh or patched after a canvas edit, must be accepted by the real Mermaid and mean the same diagram.
 - **Persistence**: an edit followed by an immediate reload, going over the shape limit, IndexedDB failing part-way, an autosave that can no longer be opened, and two tabs editing at once.
 - **Share links**: crafted links (prototype keys), links pasted into an open tab, links over a non-empty canvas, and garbage links.
+- **Guide pages**: each converter's example, downloads that can be re-opened, and the saved diagram left untouched.
 - **Code drawer, keyboard, phones and auto-layout.**
 
 GitHub Actions runs both on every push.
@@ -155,6 +160,7 @@ GitHub Actions runs both on every push.
 ```
 index.html          App shell (CSP, layout)
 css/app.css         All styles (light + dark themes)
+css/guide.css       Layout of the converter pages
 js/theme.js         Dark / light / system theme
 js/util.js          Helpers: ids, geometry, text measuring & wrapping, downloads, base64, toasts
 js/png.js           PNG chunk reader/writer (embeds diagram data in exported PNGs)
@@ -174,7 +180,10 @@ js/import.js        Import: format detection, validation, pixel caps, import dia
 js/share.js         URL-hash share links (CompressionStream)
 js/templates.js     Starter templates
 js/code.js          Code ↔ Canvas drawer (Mermaid / JSON)
+js/convert.js       Converter used by the guide pages
 js/app.js           ⌘K palette, dock, commands, shortcuts, files, boot
+*/index.html        Guide pages: drawio-to-mermaid, mermaid-to-png, json-to-flowchart
+sitemap.xml         Add new guide pages here
 tests/              node:test unit tests (npm test)
 tests/browser/      Playwright browser tests (npm run test:browser)
 tests/fixtures/     Flowchart examples from Mermaid's documentation (MIT)

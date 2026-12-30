@@ -123,6 +123,9 @@ kbd {
 .chip:hover { border-color: var(--accent); transform: translateY(-1px); }
 .chip .mono { color: var(--accent-text); font-size: 11.5px; }
 .chip-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.empty-about { margin: -8px 0 2px; max-width: 420px; color: var(--text-3); text-wrap: balance; }
+.empty-guides { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 12px; pointer-events: auto; }
+.empty-guides a { color: var(--text-2); text-underline-offset: 3px; }
 .empty-hint { margin: 2px 0 0; color: var(--text-3); font-size: 12px; display: flex; align-items: center; gap: 4px; }
 
 /* ---------- floating chrome ---------- */
